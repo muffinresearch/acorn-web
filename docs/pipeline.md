@@ -26,27 +26,29 @@ and maps abstract URLs to source paths.
 
 ## Stages
 
-The orchestration lives in `transform_lib` in `src/lib.rs`. It runs these stages
-in order:
+The orchestration lives in `transform_lib` in
+[`src/lib.rs`](../src/lib.rs). It runs these stages in order:
 
 1. **Resolve setup.** Load `chrome-map.json` into a `ChromeMapResolver` and wrap
    it in a `PathFinder`. These turn `chrome://` and `resource://` URLs into
    filesystem paths.
 2. **Prepare output.** Clear and recreate `dist/` and its subdirectories.
-3. **Discovery** (`pipeline/discovery.rs`). Glob the configured component and
-   stylesheet patterns to find entry-point files.
-4. **Dependency walking** (`pipeline/dependency_walker.rs`). Follow imports
-   recursively from the entry points to build the full dependency graph.
-5. **Fluent extraction** (`pipeline/fluent.rs`). Copy the referenced `.ftl`
-   locale files into `dist/locales/`.
-6. **Code generation** (`pipeline/codegen.rs`). Generate `fluent-setup.mjs` and
-   the `acorn-icon.mjs` custom element.
-7. **Transform and write** (`pipeline/writer.rs`). Apply the per-file
-   transformations and write every kept file to `dist/`.
-8. **Docs** (`pipeline/docs.rs`). Convert `.stories.md` files to `.stories.mdx`
-   for Storybook.
-9. **Index generation** (`pipeline/codegen.rs`). Write per-component `index.mjs`
-   files and a root `index.mjs`.
+3. **Discovery** ([`pipeline/discovery.rs`](../src/pipeline/discovery.rs)). Glob
+   the configured component and stylesheet patterns to find entry-point files.
+4. **Dependency walking**
+   ([`pipeline/dependency_walker.rs`](../src/pipeline/dependency_walker.rs)).
+   Follow imports recursively from the entry points to build the full dependency
+   graph.
+5. **Fluent extraction** ([`pipeline/fluent.rs`](../src/pipeline/fluent.rs)).
+   Copy the referenced `.ftl` locale files into `dist/locales/`.
+6. **Code generation** ([`pipeline/codegen.rs`](../src/pipeline/codegen.rs)).
+   Generate `fluent-setup.mjs` and the `acorn-icon.mjs` custom element.
+7. **Transform and write** ([`pipeline/writer.rs`](../src/pipeline/writer.rs)).
+   Apply the per-file transformations and write every kept file to `dist/`.
+8. **Docs** ([`pipeline/docs.rs`](../src/pipeline/docs.rs)). Convert
+   `.stories.md` files to `.stories.mdx` for Storybook.
+9. **Index generation** ([`pipeline/codegen.rs`](../src/pipeline/codegen.rs)).
+   Write per-component `index.mjs` files and a root `index.mjs`.
 
 ## Flow
 

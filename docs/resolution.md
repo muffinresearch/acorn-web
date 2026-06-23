@@ -14,7 +14,9 @@ source file behind each URL.
 
 ## The chrome map resolver
 
-The resolver lives in `src/utils/chrome_map_resolver.rs`. It reads
+The resolver lives in
+[`src/utils/chrome_map_resolver.rs`](../src/utils/chrome_map_resolver.rs). It
+reads
 `chrome-map.json`, which Firefox produces with
 `./mach build-backend --backend ChromeMap`. The file records how the build wires
 URLs to artifacts. The resolver decodes it into three lookups:
@@ -31,7 +33,8 @@ returns an absolute filesystem path inside the Firefox source tree.
 
 ## The path finder
 
-`src/utils/path_finder.rs` gives the rest of the pipeline one uniform way to
+[`src/utils/path_finder.rs`](../src/utils/path_finder.rs) gives the rest of the
+pipeline one uniform way to
 resolve any import string. Its `get_path(current_file, import_string)` method
 handles three cases. A `chrome://` or `resource://` URL goes to the resolver. A
 relative path is joined against the importing file's directory and normalized.
@@ -41,7 +44,7 @@ understand.
 ## Discovery
 
 Discovery turns config globs into the first nodes of the graph. It lives in
-`pipeline/discovery.rs`.
+[`pipeline/discovery.rs`](../src/pipeline/discovery.rs).
 
 `process_components` globs the `component_paths` patterns and classifies each
 match by extension. A `.mjs` file becomes a `JsComponent`. A `.stories.mjs` or
@@ -55,7 +58,8 @@ each match as a `CssFile` targeted at the global styles output.
 
 ## The dependency graph
 
-The graph in `src/dependency_graph.rs` is a directed graph from `petgraph`.
+The graph in [`src/dependency_graph.rs`](../src/dependency_graph.rs) is a
+directed graph from `petgraph`.
 Nodes are files, edges are imports, and each edge keeps the original import
 string so it can be rewritten later.
 
@@ -78,8 +82,9 @@ emitted at all:
 
 ## Walking dependencies
 
-The walker in `pipeline/dependency_walker.rs` fills in the rest of the graph. Its
-`process_dependencies` function runs a worklist. It starts with the discovered
+The walker in
+[`pipeline/dependency_walker.rs`](../src/pipeline/dependency_walker.rs) fills in
+the rest of the graph. Its `process_dependencies` function runs a worklist. It starts with the discovered
 entry points and a set of already-processed paths.
 
 For each file it pulls off the list, it extracts imports based on the file type.
@@ -88,11 +93,15 @@ JavaScript files are parsed for their imports, CSS files for their `@import` and
 [transforms.md](./transforms.md) for the parsers.
 
 Each import is resolved with the path finder, then classified. The target
-location follows a few rules. CSS imported by a component becomes `Omit`, since
-that CSS will be inlined into the component instead of shipped separately.
-Images such as `.svg`, `.png`, and `.jpg` become `Asset`. Everything else
-becomes `Dependency`. New files are added to the graph and pushed onto the
-worklist, so the walk continues until it reaches every transitive dependency.
+location follows a few rules:
+
+- CSS imported by a component becomes `Omit`, since that CSS will be inlined into
+  the component instead of shipped separately.
+- Images such as `.svg`, `.png`, and `.jpg` become `Asset`.
+- Everything else becomes `Dependency`.
+
+New files are added to the graph and pushed onto the worklist, so the walk
+continues until it reaches every transitive dependency.
 
 The walker also collects every `.ftl` reference it sees and returns the set, so
 the Fluent stage knows which locale files to copy.
