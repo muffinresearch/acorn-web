@@ -1,17 +1,25 @@
 // @ts-check
 // PostCSS plugin: rewrites url(chrome://...) in CSS property values.
-// SVG files are inlined as data URIs (making the CSS self-contained for library distribution).
-// Other asset types get relative filesystem paths.
 // CSS @import chrome:// URLs are handled separately by chrome-import-inliner.js.
+//
+// Two modes depending on whether emitFile + firefoxRoot are provided:
+//   - Standalone CSS (emitFile given): emits the SVG as a dist asset at assets/icons/{name},
+//     rewrites url() to a relative path from the CSS file's OUTPUT location.
+//   - CSS-in-JS (no emitFile): inlines SVG as a base64 data URI so it works inside
+//     Shadow DOM adoptedStyleSheets (relative paths resolve relative to the page, not component).
 
-import path from 'node:path';
 import fs from 'node:fs';
+import path from 'node:path';
 
 /**
  * @param {import('../chrome-map-parser.js').ChromeMapResolver} resolver
+ * @param {{ firefoxRoot?: string, emitFile?: (opts: { type: string, fileName: string, source: string }) => void }} [opts]
  * @returns {import('postcss').Plugin}
  */
-export function createChromeUrlRewriter(resolver) {
+export function createChromeUrlRewriter(resolver, opts = {}) {
+  const { firefoxRoot, emitFile } = opts;
+  const emitMode = !!(firefoxRoot && emitFile);
+
   return {
     postcssPlugin: 'chrome-url-rewriter',
 
@@ -34,11 +42,37 @@ export function createChromeUrlRewriter(resolver) {
           }
           return null;
         }
-        // SVGs are inlined as data URIs so the CSS is self-contained for library distribution
-        if (resolved.endsWith('.svg')) {
-          const source = fs.readFileSync(resolved, 'utf8');
-          return `data:image/svg+xml,${encodeURIComponent(source)}${suffix}`;
+
+        const isSvg = resolved.toLowerCase().endsWith('.svg');
+
+        if (isSvg && emitMode) {
+          // Standalone CSS: emit the SVG as a dist asset and compute a relative path
+          // from the current CSS file's OUTPUT location to assets/icons/{basename}.
+          const svgContent = fs.readFileSync(resolved, 'utf8');
+          const basename = path.basename(resolved);
+          const fileName = `assets/icons/${basename}`;
+          emitFile?.({ type: 'asset', fileName, source: svgContent });
+
+          // The CSS file at {firefoxRoot}/a/b/c.css goes to dist at assets/a/b/c.css.
+          // path.relative between two source-tree paths equals path.relative between
+          // their dist counterparts when both are under the same firefoxRoot prefix
+          // (the prefix cancels). So we compute the relative path between source dirs
+          // — but icons are emitted flat to assets/icons/, not mirroring the source.
+          // We need the depth from assets/ root to the CSS output dir to get the right ../../../.
+          const cssRelFromFirefox = path.relative(firefoxRoot, fileId);
+          const cssOutputDir = `assets/${path.dirname(cssRelFromFirefox)}`;
+          const relToSvg = './' + path.relative(cssOutputDir, fileName).replace(/\\/g, '/');
+          return relToSvg + suffix;
         }
+
+        if (isSvg && !emitMode) {
+          // CSS-in-JS: inline as base64 data URI (relative paths break inside Shadow DOM)
+          const svgContent = fs.readFileSync(resolved, 'utf8');
+          const b64 = Buffer.from(svgContent).toString('base64');
+          return `data:image/svg+xml;base64,${b64}${suffix}`;
+        }
+
+        // Non-SVG chrome:// url() — use source-relative path as best effort.
         return './' + path.relative(path.dirname(fileId), resolved).replace(/\\/g, '/') + suffix;
       });
 

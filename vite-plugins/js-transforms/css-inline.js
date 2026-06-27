@@ -152,7 +152,7 @@ export function inlineCss(code, id, resolver) {
 }
 
 /**
- * Full CSS pipeline: inline @imports, icon property transform, chrome:// URL rewrite.
+ * Full CSS pipeline: rewrite @imports, icon property transform, chrome:// URL rewrite.
  * @param {string} css
  * @param {string} cssPath
  * @param {import('../chrome-map-parser.js').ChromeMapResolver} resolver

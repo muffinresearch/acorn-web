@@ -9,12 +9,14 @@ import fs from 'node:fs';
 import { glob } from 'glob';
 
 /**
- * Resolves glob patterns against firefoxRoot and returns a Rollup input map.
+ * Resolves component glob patterns against firefoxRoot and returns a Rollup input map.
+ * Stylesheet CSS files are NOT included here — they're emitted directly as assets
+ * by the cssTransform plugin's buildStart to keep them out of Vite's CSS module pipeline.
  *
- * @param {{ firefoxRoot: string, componentGlobs: string[], stylesheetGlobs?: string[] }} opts
+ * @param {{ firefoxRoot: string, componentGlobs: string[] }} opts
  * @returns {Promise<Record<string, string>>}
  */
-export async function buildInput({ firefoxRoot, componentGlobs, stylesheetGlobs = [] }) {
+export async function buildInput({ firefoxRoot, componentGlobs }) {
   /** @type {Record<string, string>} */
   const input = {};
 
@@ -33,16 +35,6 @@ export async function buildInput({ firefoxRoot, componentGlobs, stylesheetGlobs 
     for (const file of storiesFiles) {
       const rel = path.relative(path.join(firefoxRoot, base), file);
       const name = 'components/' + rel.replace(/\.[mc]?js$/, '');
-      input[name] = file;
-    }
-  }
-
-  for (const pattern of stylesheetGlobs) {
-    const base = globBase(pattern);
-    const files = await glob(pattern, { cwd: firefoxRoot, absolute: true });
-    for (const file of files) {
-      const rel = path.relative(path.join(firefoxRoot, base), file);
-      const name = 'styles/' + rel.replace(/\.css$/, '');
       input[name] = file;
     }
   }

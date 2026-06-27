@@ -1,6 +1,7 @@
 // @ts-check
 import { defineConfig } from 'vite';
 import path from 'node:path';
+import { glob } from 'glob';
 import { buildInput } from './vite-plugins/codegen.js';
 import chromeResolver from './vite-plugins/chrome-resolver.js';
 import cssTransform from './vite-plugins/css-transform.js';
@@ -27,7 +28,16 @@ const stylesheetGlobs = [
   'toolkit/themes/shared/in-content/common-shared.css',
 ];
 
-const input = await buildInput({ firefoxRoot, componentGlobs, stylesheetGlobs });
+// Resolve stylesheet file paths now (absolute).
+// These are emitted directly as assets from the cssTransform plugin's buildStart
+// rather than going through Rollup as module entries (CSS entry modules are emitted
+// by Vite's internal CSS pipeline which bypasses the transform hook).
+const stylesheets = (await Promise.all(
+  stylesheetGlobs.map(p => glob(p, { cwd: resolvedFirefoxRoot, absolute: true }))
+)).flat();
+
+// Component JS files only — stylesheets are handled by the cssTransform plugin.
+const input = await buildInput({ firefoxRoot, componentGlobs });
 
 /**
  * Maps an absolute module path from the Firefox source tree to the output path
@@ -87,13 +97,19 @@ export default defineConfig({
         },
       },
       external: ['@fluent/bundle', '@fluent/dom', 'lit.all.mjs'],
+      onwarn(warning, warn) {
+        // Both css-transform and js-transform emit the same SVG icons — Rollup warns on
+        // the second emission even though the content is identical. Suppress these.
+        if (warning.message?.includes('overwrites a previously emitted file')) return;
+        warn(warning);
+      },
     },
   },
   css: { modules: false },
   plugins: [
     chromeResolver({ firefoxRoot: resolvedFirefoxRoot, chromeMapPath: resolvedChromeMap }),
     svgTransform(),
-    cssTransform({ firefoxRoot: resolvedFirefoxRoot, chromeMapPath: resolvedChromeMap }),
+    cssTransform({ firefoxRoot: resolvedFirefoxRoot, chromeMapPath: resolvedChromeMap, stylesheets }),
     jsTransform({ firefoxRoot: resolvedFirefoxRoot, chromeMapPath: resolvedChromeMap }),
     codegen({ componentGlobs, firefoxRoot: resolvedFirefoxRoot }),
     docs({

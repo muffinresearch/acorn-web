@@ -1,23 +1,47 @@
 // @ts-check
 // Vite plugin: transforms CSS files from Firefox source.
-// - Inlines @import url(chrome://...) rules (Vite's CSS @import resolver bypasses resolveId)
-// - chrome:// URL rewriting in url() property values
-// - Icon property transform (-moz-context-properties → mask-image)
+//
+// For standalone stylesheet files (passed as `stylesheets`):
+//   - Processed in buildStart and emitted as assets at assets/{path-relative-to-firefoxRoot}
+//   - @import url(chrome://...) → emits referenced CSS as assets, rewrites to relative paths
+//   - url(chrome://...) for SVGs → emits SVG as assets/icons/{name}, rewrites to relative path
+//   - Icon property transform (-moz-context-properties → mask-image)
+//
+// For imported CSS (transform hook, .css files imported from JS):
+//   - Same transforms, but inlining is handled by css-inline.js upstream
 
+import fs from 'node:fs';
+import path from 'node:path';
 import postcss from 'postcss';
 import iconPropertyPlugin from './css-transforms/icon-property-transform.js';
 import { createChromeUrlRewriter } from './css-transforms/chrome-url-rewriter.js';
-import { inlineChromeAtImports } from './css-transforms/chrome-import-inliner.js';
+import { emitAndRewriteChromeAtImports } from './css-transforms/chrome-import-inliner.js';
 
 /**
- * @param {{ firefoxRoot: string, chromeMapPath: string }} options
+ * @param {{ firefoxRoot: string, chromeMapPath: string, stylesheets?: string[] }} options
  * @returns {import('vite').Plugin}
  */
-export default function cssTransform({ firefoxRoot, chromeMapPath }) {
+export default function cssTransform({ firefoxRoot, chromeMapPath, stylesheets = [] }) {
   /** @type {import('./chrome-map-parser.js').ChromeMapResolver | null} */
   let resolver = null;
-  /** @type {import('postcss').Processor | null} */
-  let processor = null;
+
+  // Deduplicate emitted assets across all CSS transforms in the build.
+  const emittedAssets = new Map();
+
+  /**
+   * Wraps this.emitFile with deduplication — identical fileNames share a single emission.
+   * @param {(opts: object) => string} rawEmitFile - bound this.emitFile
+   * @returns {(opts: { type: string, fileName: string, source: string }) => string}
+   */
+  function makeEmitFile(rawEmitFile) {
+    return (opts) => {
+      const { fileName } = opts;
+      if (emittedAssets.has(fileName)) return emittedAssets.get(fileName);
+      const ref = rawEmitFile(opts);
+      emittedAssets.set(fileName, ref);
+      return ref;
+    };
+  }
 
   return {
     name: 'firefox-css-transform',
@@ -26,32 +50,70 @@ export default function cssTransform({ firefoxRoot, chromeMapPath }) {
     async buildStart() {
       const { createChromeMapResolver } = await import('./chrome-map-parser.js');
       resolver = createChromeMapResolver(firefoxRoot, chromeMapPath);
-      processor = postcss([iconPropertyPlugin, createChromeUrlRewriter(resolver)]);
+      emittedAssets.clear();
+
+      if (stylesheets.length === 0) return;
+
+      // Process and emit each standalone stylesheet directly as an asset.
+      // We do this in buildStart rather than treating CSS files as Rollup input modules
+      // because Vite's internal CSS entry handling emits them via its own asset pipeline,
+      // which bypasses the transform hook — leaving chrome:// URLs unrewritten.
+      const emitFile = makeEmitFile(this.emitFile.bind(this));
+
+      for (const cssFile of stylesheets) {
+        const content = fs.readFileSync(cssFile, 'utf8');
+
+        // Create processor here so it captures this emitFile instance.
+        const processor = postcss([
+          iconPropertyPlugin,
+          createChromeUrlRewriter(resolver, { firefoxRoot, emitFile }),
+        ]);
+
+        // Rewrite chrome:// @imports (emitting referenced files recursively).
+        let css = content;
+        if (css.includes('chrome://') || css.includes('resource://')) {
+          css = emitAndRewriteChromeAtImports(css, cssFile, firefoxRoot, resolver, emitFile, processor);
+        }
+
+        // Apply icon property + SVG url() transforms.
+        const result = processor.process(css, { from: cssFile });
+
+        const rel = path.relative(firefoxRoot, cssFile);
+        emitFile({ type: 'asset', fileName: `assets/${rel}`, source: result.css });
+      }
     },
 
-    async transform(code, id) {
+    transform(code, id) {
       if (!id.match(/\.css(\?|$)/)) return null;
-      if (!resolver || !processor) return null;
+      if (!resolver) return null;
 
-      // Step 1: inline chrome:// @imports (Vite won't resolve these via resolveId)
+      // Build a per-transform emitFile wrapper that deduplicates by fileName.
+      const emitFile = makeEmitFile(this.emitFile.bind(this));
+
+      // The processor is created per-transform so it can capture the current emitFile.
+      const processor = postcss([
+        iconPropertyPlugin,
+        createChromeUrlRewriter(resolver, { firefoxRoot, emitFile }),
+      ]);
+
+      // Step 1: emit referenced chrome:// CSS files as dist assets and rewrite @imports.
       let css = code;
       if (css.includes('chrome://') || css.includes('resource://')) {
-        const { code: inlined, watchFiles } = inlineChromeAtImports(css, id, resolver);
-        css = inlined;
-        for (const f of watchFiles) this.addWatchFile(f);
+        css = emitAndRewriteChromeAtImports(css, id, firefoxRoot, resolver, emitFile, processor);
       }
 
-      // Step 2: icon property transform + url() rewriting via PostCSS
-      if (
-        !css.includes('-moz-context-properties') &&
-        !css.includes('.svg') &&
-        !css.includes('chrome://') &&
-        !css.includes('resource://')
-      ) {
+      // Step 2: icon property transform + SVG url() rewriting via PostCSS.
+      const needsPostcss =
+        css.includes('-moz-context-properties') ||
+        css.includes('.svg') ||
+        css.includes('chrome://') ||
+        css.includes('resource://');
+
+      if (!needsPostcss) {
         return css === code ? null : { code: css, map: null };
       }
 
-      const result = await processor.process(css, { from: id, map: { inline: false } });
+      const result = processor.process(css, { from: id, map: { inline: false } });
 
       return {
         code: result.css,
