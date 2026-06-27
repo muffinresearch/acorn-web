@@ -6,3 +6,4 @@ firefox/
 node_modules/
 .vscode/
 storybook-static/
+dist/

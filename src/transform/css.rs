@@ -38,6 +38,7 @@ pub fn transform_from_string(
         css_content,
         ParserOptions {
             flags: ParserFlags::NESTING,
+            error_recovery: true,
             ..Default::default()
         },
     )

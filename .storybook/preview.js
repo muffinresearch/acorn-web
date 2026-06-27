@@ -1,4 +1,3 @@
-import '../dist/styles/common-shared.css';
 import { insertFTLIfNeeded, connectFluent } from "./fluent-utils.mjs";
 import {
   withPseudoLocalization,
@@ -6,6 +5,27 @@ import {
 } from "./addon-fluent/withPseudoLocalization.mjs";
 
 connectFluent();
+
+// Stub Firefox-only globals so components load outside the browser chrome.
+// makeFirefoxStub() returns a proxy that is both callable and has properties —
+// any unknown key returns another stub, so destructuring and chaining work.
+// declareLazy is handled specially: it returns an object with all keys set to
+// undefined so pref-gated features default to off outside Firefox.
+const makeFirefoxStub = () => new Proxy(function() {}, {
+  get(_, key) {
+    if (key === 'declareLazy') {
+      return (obj) => Object.fromEntries(Object.keys(obj).map(k => [k, undefined]));
+    }
+    return makeFirefoxStub();
+  },
+  apply: () => makeFirefoxStub(),
+  construct: () => ({}),
+});
+
+window.ChromeUtils = {
+  importESModule: makeFirefoxStub,
+  defineESModuleGetters: () => {},
+};
 
 window.MozXULElement = {
   insertFTLIfNeeded,
@@ -57,23 +77,7 @@ const preview = {
       },
     },
   },
-  // Global decorators for all stories
-  decorators: [
-    withPseudoLocalization,
-    withFluentStrings,
-    (story) => {
-      // Import global styles if needed
-      const link = document.createElement('link');
-      link.rel = 'stylesheet';
-      link.href = '/styles/global.css'; // Adjust path as needed
-      
-      if (!document.head.querySelector(`link[href="/styles/global.css"]`)) {
-        document.head.appendChild(link);
-      }
-      
-      return story();
-    },
-  ],
+  decorators: [withPseudoLocalization, withFluentStrings],
 };
 
 export default preview;

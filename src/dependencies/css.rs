@@ -26,6 +26,7 @@ pub fn dependencies_from_string(css_content: &str) -> Result<Vec<String>> {
         css_content,
         ParserOptions {
             flags: ParserFlags::NESTING,
+            error_recovery: true,
             ..Default::default()
         },
     )

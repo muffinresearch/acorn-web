@@ -1,0 +1,117 @@
+// @ts-check
+// Vite plugin: orchestrates all JS transforms for Firefox source files.
+// Sub-transforms run in order; img-to-acorn-icon runs before icon-template-import
+// so img tags are intact when parse5 processes them.
+
+import { inlineCss } from './js-transforms/css-inline.js';
+import { transformImgToAcornIcon, ACORN_ICON_VIRTUAL } from './js-transforms/img-to-acorn-icon.js';
+import { transformIconTemplateImports } from './js-transforms/icon-template-import.js';
+import { guardCustomElements, removeMozXulStatements, guardDocumentL10n } from './js-transforms/guards.js';
+import { inlineCssIconProps } from './js-transforms/inline-css-icon-props.js';
+import { rewriteRemainingChromeUrls } from './js-transforms/rewrite-chrome-urls.js';
+import { injectStoriesFtl } from './js-transforms/stories-ftl-inject.js';
+
+const ACORN_ICON_SRC = `
+class AcornIcon extends HTMLElement {
+  static observedAttributes = ["src", "width", "height"];
+
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this.shadowRoot.innerHTML = \`<style>
+      :host {
+        display: inline-block;
+        width: var(--acorn-icon-size, 16px);
+        height: var(--acorn-icon-size, 16px);
+        background-color: currentColor;
+        -webkit-mask: var(--acorn-icon-src) no-repeat center / contain;
+        mask: var(--acorn-icon-src) no-repeat center / contain;
+      }
+    </style>\`;
+  }
+
+  attributeChangedCallback(name, _oldVal, newVal) {
+    if (name === "src") {
+      this.style.setProperty("--acorn-icon-src", \`url("\${newVal}")\`);
+    } else if (name === "width" || name === "height") {
+      const size = newVal?.endsWith("px") ? newVal : newVal + "px";
+      this.style.setProperty("--acorn-icon-size", size);
+    }
+  }
+
+  connectedCallback() {
+    // Set background-color as inline style so it beats any external .icon class rule
+    // that defaults background-color to transparent (e.g. MozBoxBase's .icon CSS).
+    if (!this.style.backgroundColor) {
+      this.style.backgroundColor = "currentColor";
+    }
+    const src = this.getAttribute("src");
+    if (src) {
+      this.style.setProperty("--acorn-icon-src", \`url("\${src}")\`);
+    }
+    const w = this.getAttribute("width") || this.getAttribute("height");
+    if (w) {
+      const size = w.endsWith("px") ? w : w + "px";
+      this.style.setProperty("--acorn-icon-size", size);
+    }
+  }
+}
+
+if (!customElements.get("acorn-icon")) {
+  customElements.define("acorn-icon", AcornIcon);
+}
+`.trim();
+
+/**
+ * @param {{ firefoxRoot: string, chromeMapPath: string }} options
+ * @returns {import('vite').Plugin}
+ */
+export default function jsTransform({ firefoxRoot, chromeMapPath }) {
+  /** @type {import('./chrome-map-parser.js').ChromeMapResolver | null} */
+  let resolver = null;
+
+  return {
+    name: 'firefox-js-transform',
+
+    async buildStart() {
+      const { createChromeMapResolver } = await import('./chrome-map-parser.js');
+      resolver = createChromeMapResolver(firefoxRoot, chromeMapPath);
+    },
+
+    resolveId(id) {
+      if (id === ACORN_ICON_VIRTUAL) return '\0' + ACORN_ICON_VIRTUAL;
+    },
+
+    load(id) {
+      if (id === '\0' + ACORN_ICON_VIRTUAL) return ACORN_ICON_SRC;
+    },
+
+    transform(code, id) {
+      if (!id.match(/\.[mc]?js(\?|$)/)) return null;
+      if (!resolver) return null;
+
+      // Deduplicate emitted assets by fileName so multiple components referencing
+      // the same icon or CSS file share a single emitted copy.
+      const emittedAssets = new Map();
+      const emitFile = ({ type, fileName, source }) => {
+        if (emittedAssets.has(fileName)) return emittedAssets.get(fileName);
+        const referenceId = this.emitFile({ type, fileName, source });
+        emittedAssets.set(fileName, referenceId);
+        return referenceId;
+      };
+
+      let result = code;
+      result = injectStoriesFtl(result, id, firefoxRoot);
+      result = inlineCss(result, id, resolver);
+      result = transformImgToAcornIcon(result);
+      result = transformIconTemplateImports(result, id, resolver, emitFile);
+      result = guardCustomElements(result);
+      result = removeMozXulStatements(result);
+      result = guardDocumentL10n(result);
+      result = inlineCssIconProps(result);
+      result = rewriteRemainingChromeUrls(result, id, resolver, emitFile);
+
+      return result === code ? null : { code: result, map: null };
+    },
+  };
+}
