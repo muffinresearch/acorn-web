@@ -1,6 +1,7 @@
 // @ts-check
 import { defineConfig } from 'vite';
 import path from 'node:path';
+import fs from 'node:fs';
 import { glob } from 'glob';
 import { buildInput } from './vite-plugins/codegen.js';
 import chromeResolver from './vite-plugins/chrome-resolver.js';
@@ -11,13 +12,39 @@ import codegen from './vite-plugins/codegen.js';
 import docs from './vite-plugins/docs.js';
 
 const firefoxRoot = process.env.FIREFOX_ROOT;
-const chromeMapPath = process.env.CHROME_MAP_PATH;
-
 if (!firefoxRoot) throw new Error('FIREFOX_ROOT env var is required');
-if (!chromeMapPath) throw new Error('CHROME_MAP_PATH env var is required');
 
 const resolvedFirefoxRoot = path.resolve(firefoxRoot);
-const resolvedChromeMap = path.resolve(firefoxRoot, chromeMapPath);
+const resolvedChromeMap = resolveChromeMap(resolvedFirefoxRoot);
+
+/**
+ * Locates chrome-map.json for the Firefox build.
+ * Preference order:
+ *   1. CHROME_MAP_PATH env var (absolute or relative to firefoxRoot)
+ *   2. Most recently modified obj-*\/chrome-map.json inside firefoxRoot
+ *
+ * @param {string} ffRoot - absolute Firefox source root
+ * @returns {string} absolute path to chrome-map.json
+ */
+function resolveChromeMap(ffRoot) {
+  const envPath = process.env.CHROME_MAP_PATH;
+  if (envPath) return path.resolve(ffRoot, envPath);
+
+  // Scan for objdir builds and pick the most recently modified one.
+  const candidates = glob.sync('obj-*/chrome-map.json', { cwd: ffRoot, absolute: true });
+  if (candidates.length === 0) {
+    throw new Error(
+      'Could not find chrome-map.json under any obj-* directory in FIREFOX_ROOT.\n' +
+      'Build Firefox first, or set CHROME_MAP_PATH to the path of chrome-map.json.'
+    );
+  }
+
+  // Sort by mtime descending; most recent build wins when multiple objdirs exist.
+  candidates.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+  const chosen = candidates[0];
+  console.log(`[acorn-web] Using chrome-map: ${path.relative(ffRoot, chosen)}`);
+  return chosen;
+}
 
 const componentGlobs = [
   'toolkit/content/widgets/moz-*/moz-*.mjs',
