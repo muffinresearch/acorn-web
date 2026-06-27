@@ -40,10 +40,8 @@ export default function chromeResolver({ firefoxRoot, chromeMapPath }) {
       const resolved = resolver.resolveUrl(id);
       if (resolved) return resolved;
 
-      // Warn and mark as external rather than erroring — some chrome:// URLs
-      // reference Firefox-only files that legitimately won't exist outside the tree
-      this.warn(`chrome-resolver: no mapping for ${id}`);
-      return false;
+      const from = importer ? ` (imported from ${importer})` : '';
+      this.error(`chrome-resolver: no mapping for ${id}${from}`);
     },
   };
 }

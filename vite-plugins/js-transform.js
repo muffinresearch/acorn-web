@@ -109,7 +109,11 @@ export default function jsTransform({ firefoxRoot, chromeMapPath }) {
       result = removeMozXulStatements(result);
       result = guardDocumentL10n(result);
       result = inlineCssIconProps(result);
-      result = rewriteRemainingChromeUrls(result, id, resolver, emitFile);
+      // Stories files are demo content — unresolved chrome:// URLs in stories
+      // may reference browser-specific assets outside the toolkit library scope.
+      if (!id.endsWith('.stories.mjs')) {
+        result = rewriteRemainingChromeUrls(result, id, resolver, emitFile);
+      }
 
       return result === code ? null : { code: result, map: null };
     },

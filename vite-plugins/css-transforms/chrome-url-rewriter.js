@@ -28,7 +28,12 @@ export function createChromeUrlRewriter(resolver) {
         const suffix = sepIdx >= 0 ? url.slice(sepIdx) : '';
 
         const resolved = resolver.resolveUrl(base);
-        if (!resolved) return null;
+        if (!resolved) {
+          if (resolver.isInternalUrl(base)) {
+            throw new Error(`chrome-resolver: no mapping for ${url} in ${fileId}`);
+          }
+          return null;
+        }
         // SVGs are inlined as data URIs so the CSS is self-contained for library distribution
         if (resolved.endsWith('.svg')) {
           const source = fs.readFileSync(resolved, 'utf8');

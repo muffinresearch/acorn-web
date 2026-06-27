@@ -30,7 +30,8 @@ export function inlineChromeAtImports(css, fromPath, resolver, seen = new Set([f
 
   for (const { atRule, url } of toReplace) {
     const resolvedPath = resolver.resolveUrl(url);
-    if (!resolvedPath || seen.has(resolvedPath)) continue;
+    if (!resolvedPath) throw new Error(`chrome-resolver: no mapping for ${url} imported from ${fromPath}`);
+    if (seen.has(resolvedPath)) continue;
 
     seen.add(resolvedPath);
     watchFiles.push(resolvedPath);

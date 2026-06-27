@@ -41,6 +41,14 @@ export function rewriteRemainingChromeUrls(code, id, resolver, emitFile) {
 
     const url = code.slice(i, end);
 
+    // Skip bare protocol references with no path (e.g. "chrome://" in comments/JSDoc)
+    const protocolEnd = url.indexOf('://') + 3;
+    if (protocolEnd >= url.length) {
+      result += url;
+      i = end;
+      continue;
+    }
+
     // Strip fragment/query before lookup, re-append after
     const sepIdx = url.search(/[?#]/);
     const base = sepIdx >= 0 ? url.slice(0, sepIdx) : url;
@@ -84,7 +92,7 @@ export function rewriteRemainingChromeUrls(code, id, resolver, emitFile) {
         result += rel + suffix;
       }
     } else {
-      result += url;
+      throw new Error(`chrome-resolver: no mapping for ${url} in ${id}`);
     }
     i = nextI;
   }
