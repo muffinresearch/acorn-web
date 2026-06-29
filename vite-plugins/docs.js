@@ -149,8 +149,11 @@ function transformStoriesMd(content, title, resolver, ftlContent) {
   content = replaceStoryBlocks(content);
 
   // Step 3: Prepend MDX header with fluent parameter to preload FTL strings.
-  // Backticks in FTL content are escaped so they don't break the template literal.
-  const escapedFtl = ftlContent.replace(/`/g, '\\`').replace(/\${/g, '\\${');
+  // Escape for template literal injection: backslashes first, then backticks and ${.
+  const escapedFtl = ftlContent
+    .replace(/\\/g, '\\\\')
+    .replace(/`/g, '\\`')
+    .replace(/\$\{/g, '\\${');
   const fluentParam = ftlContent
     ? ` parameters={{ fluent: \`${escapedFtl}\` }}`
     : '';

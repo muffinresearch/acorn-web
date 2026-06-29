@@ -43,8 +43,9 @@ export function inlineChromeAtImports(css, fromPath, resolver, seen = new Set([f
     watchFiles.push(resolvedPath);
 
     const content = fs.readFileSync(resolvedPath, 'utf8');
+    // Share `seen` (already mutated above) — no copy needed since we added before recursing.
     const { code: inlinedCode, watchFiles: childWatch } = inlineChromeAtImports(
-      content, resolvedPath, resolver, new Set(seen)
+      content, resolvedPath, resolver, seen
     );
     watchFiles.push(...childWatch);
 
@@ -85,9 +86,10 @@ export function emitAndRewriteChromeAtImports(css, fromPath, firefoxRoot, resolv
     if (seen.has(resolvedPath)) continue;
     seen.add(resolvedPath);
 
-    // Recursively process the referenced CSS (it may itself have chrome:// @imports / url()s)
+    // Recursively process the referenced CSS (it may itself have chrome:// @imports / url()s).
+    // Share `seen` (already mutated above) — no copy needed since we added before recursing.
     const content = fs.readFileSync(resolvedPath, 'utf8');
-    const rewritten = emitAndRewriteChromeAtImports(content, resolvedPath, firefoxRoot, resolver, emitFile, processor, new Set(seen));
+    const rewritten = emitAndRewriteChromeAtImports(content, resolvedPath, firefoxRoot, resolver, emitFile, processor, seen);
     const processed = processor.process(rewritten, { from: resolvedPath }).css;
 
     // Emit at assets/{path-relative-to-firefoxRoot}, mirroring the source structure

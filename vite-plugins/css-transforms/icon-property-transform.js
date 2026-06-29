@@ -68,8 +68,11 @@ const iconPropertyPlugin = () => ({
       const urlMatch = decl.value.match(/url\(([^)]+)\)/);
       const urlValue = urlMatch ? urlMatch[1] : decl.value;
 
-      decl.cloneAfter({ prop: '-webkit-mask-size', value: 'contain' });
+      // cloneAfter inserts each node immediately after decl, so the last call ends up
+      // closest to decl in the output. Call in reverse of desired output order so the
+      // final CSS reads: -webkit-mask-image, mask-image, background-color, -webkit-mask-size, mask-size.
       decl.cloneAfter({ prop: 'mask-size', value: 'contain' });
+      decl.cloneAfter({ prop: '-webkit-mask-size', value: 'contain' });
       decl.cloneAfter({ prop: 'background-color', value: 'currentColor' });
       decl.cloneAfter({ prop: 'mask-image', value: `url(${urlValue})` });
       decl.cloneAfter({ prop: '-webkit-mask-image', value: `url(${urlValue})` });

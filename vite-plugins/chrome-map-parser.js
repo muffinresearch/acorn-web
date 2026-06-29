@@ -52,7 +52,7 @@ export function createChromeMapResolver(firefoxRoot, chromeMapPath) {
    * @returns {string}
    */
   function resolveAlias(url, depth = 10) {
-    if (depth === 0) return url;
+    if (depth === 0) throw new Error(`chrome-resolver: alias cycle detected resolving ${url}`);
     const target = aliasMap[url];
     return target ? resolveAlias(target, depth - 1) : url;
   }

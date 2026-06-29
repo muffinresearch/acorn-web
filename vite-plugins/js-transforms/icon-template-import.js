@@ -9,6 +9,7 @@ import recast from 'recast';
 import * as t from '@babel/types';
 import { parseFragment } from 'parse5';
 import { parser } from './parser.js';
+import { applySvgContextFill } from '../svg-transform.js';
 
 const ASSET_ATTRS = new Set(['src', 'iconsrc']);
 
@@ -120,9 +121,7 @@ function findFirstChromeAssetAttr(raw, fileId, resolver) {
  */
 function buildAssetExpression(absPath, emitFile) {
   const source = fs.readFileSync(absPath, 'utf8');
-  const transformed = source
-    .replace(/fill="context-fill[^"]*"/g, 'fill="black"')
-    .replace(/\s*fill-opacity="context-fill-opacity"/g, '');
+  const transformed = applySvgContextFill(source);
 
   const referenceId = emitFile({
     type: 'asset',

@@ -98,6 +98,9 @@ function isMozXulInsertFTL(expr) {
 
 /**
  * Wraps document.l10n.* call statements in if (document.l10n) { ... }
+ * Only expression statements are guarded — uses as values (await, return, assignment) are not,
+ * as wrapping them would require rewriting to a ternary. In practice Firefox source only uses
+ * document.l10n as a fire-and-forget call statement.
  * @param {string} code
  * @returns {string}
  */

@@ -6,6 +6,18 @@
 // control SVG icon colors via -moz-context-properties. Outside Firefox these values are
 // invalid and make icons invisible. Simple attribute substitution — no XML parser needed.
 
+/**
+ * Rewrites Firefox context-fill SVG attributes to cross-browser equivalents.
+ * Shared by the svgTransform plugin and icon-template-import.js.
+ * @param {string} source
+ * @returns {string}
+ */
+export function applySvgContextFill(source) {
+  return source
+    .replace(/fill="context-fill[^"]*"/g, 'fill="black"')
+    .replace(/\s*fill-opacity="context-fill-opacity"/g, '');
+}
+
 /** @returns {import('vite').Plugin} */
 export default function svgTransform() {
   return {
@@ -14,12 +26,7 @@ export default function svgTransform() {
     transform(code, id) {
       if (!id.match(/\.svg(\?|$)/)) return null;
       if (!code.includes('context-fill')) return null;
-
-      const result = code
-        .replace(/fill="context-fill[^"]*"/g, 'fill="black"')
-        .replace(/\s*fill-opacity="context-fill-opacity"/g, '');
-
-      return { code: result, map: null };
+      return { code: applySvgContextFill(code), map: null };
     },
   };
 }

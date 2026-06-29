@@ -108,15 +108,18 @@ function rewriteUrls(value, replacer) {
     const urlEnd = quote ? value.indexOf(quote, i) : value.indexOf(')', i);
     if (urlEnd === -1) { result += value.slice(i); break; }
 
-    const url = value.slice(i, urlEnd);
+    // For unquoted urls, trim trailing whitespace (e.g. url( foo.svg )) before the
+    // resolver lookup. Preserve rawUrl so we can emit it unchanged if not replaced.
+    const rawUrl = value.slice(i, urlEnd);
+    const url = quote ? rawUrl : rawUrl.trimEnd();
     const rewritten = replacer(url);
 
-    if (rewritten) {
+    if (rewritten !== null) {
       if (quote) result += quote + rewritten + quote;
       else result += rewritten;
     } else {
-      if (quote) result += quote + url + quote;
-      else result += url;
+      if (quote) result += quote + rawUrl + quote;
+      else result += rawUrl;
     }
     i = urlEnd + (quote ? 1 : 0); // skip closing quote; ')' is still ahead
   }

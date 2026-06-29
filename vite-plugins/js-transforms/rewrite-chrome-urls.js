@@ -11,9 +11,10 @@ import path from 'node:path';
  * @param {string} id - absolute path of the JS file being transformed
  * @param {import('../chrome-map-parser.js').ChromeMapResolver} resolver
  * @param {(opts: { type: 'asset', fileName: string, source: string }) => string} emitFile
+ * @param {string} [firefoxRoot] - used to derive collision-safe output paths for emitted CSS assets
  * @returns {string}
  */
-export function rewriteRemainingChromeUrls(code, id, resolver, emitFile) {
+export function rewriteRemainingChromeUrls(code, id, resolver, emitFile, firefoxRoot) {
   if (!code.includes('chrome://') && !code.includes('resource://')) return code;
 
   let result = '';
@@ -71,16 +72,17 @@ export function rewriteRemainingChromeUrls(code, id, resolver, emitFile) {
         // import.meta.ROLLUP_FILE_URL_<id>. Rollup resolves this to a proper
         // relative URL at bundle time, so link.href resolves correctly at runtime.
         const source = fs.readFileSync(resolved, 'utf8');
-        const referenceId = emitFile({
-          type: 'asset',
-          fileName: `assets/css/${path.basename(resolved)}`,
-          source,
-        });
+        // Use a path that mirrors the Firefox source tree to avoid collisions between
+        // CSS files with the same basename from different directories.
+        const cssFileName = firefoxRoot
+          ? `assets/${path.relative(firefoxRoot, resolved)}`
+          : `assets/css/${path.basename(resolved)}`;
+        const referenceId = emitFile({ type: 'asset', fileName: cssFileName, source });
 
         // If the chrome:// URL was inside a string literal (preceded by a quote),
         // replace the entire string literal (including quotes) with the expression.
         const quoteChar = result.length > 0 ? result[result.length - 1] : '';
-        if ((quoteChar === '"' || quoteChar === "'") && code[end] === quoteChar) {
+        if ((quoteChar === '"' || quoteChar === "'" || quoteChar === '`') && code[end] === quoteChar) {
           result = result.slice(0, -1); // remove the opening quote already appended
           result += 'import.meta.ROLLUP_FILE_URL_' + referenceId + suffix;
           nextI = end + 1; // skip the closing quote

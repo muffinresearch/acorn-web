@@ -70,12 +70,18 @@ export default function jsTransform({ firefoxRoot, chromeMapPath }) {
   /** @type {import('./chrome-map-parser.js').ChromeMapResolver | null} */
   let resolver = null;
 
+  // Plugin-level deduplication map — shared across all transform() calls in a build
+  // so the same icon/CSS asset is only emitted once regardless of how many components
+  // reference it. Cleared in buildStart so watch-mode rebuilds start fresh.
+  const emittedAssets = new Map();
+
   return {
     name: 'firefox-js-transform',
 
     async buildStart() {
       const { createChromeMapResolver } = await import('./chrome-map-parser.js');
       resolver = createChromeMapResolver(firefoxRoot, chromeMapPath);
+      emittedAssets.clear();
     },
 
     resolveId(id) {
@@ -90,9 +96,6 @@ export default function jsTransform({ firefoxRoot, chromeMapPath }) {
       if (!id.match(/\.[mc]?js(\?|$)/)) return null;
       if (!resolver) return null;
 
-      // Deduplicate emitted assets by fileName so multiple components referencing
-      // the same icon or CSS file share a single emitted copy.
-      const emittedAssets = new Map();
       const emitFile = ({ type, fileName, source }) => {
         if (emittedAssets.has(fileName)) return emittedAssets.get(fileName);
         const referenceId = this.emitFile({ type, fileName, source });
@@ -112,7 +115,7 @@ export default function jsTransform({ firefoxRoot, chromeMapPath }) {
       // Stories files are demo content — unresolved chrome:// URLs in stories
       // may reference browser-specific assets outside the toolkit library scope.
       if (!id.endsWith('.stories.mjs')) {
-        result = rewriteRemainingChromeUrls(result, id, resolver, emitFile);
+        result = rewriteRemainingChromeUrls(result, id, resolver, emitFile, firefoxRoot);
       }
 
       return result === code ? null : { code: result, map: null };

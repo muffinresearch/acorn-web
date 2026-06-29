@@ -36,7 +36,7 @@ export function injectStoriesFtl(code, id, firefoxRoot) {
 
   // Extract component name from the file path (e.g. .../moz-badge/moz-badge.stories.mjs)
   const basename = path.basename(id);
-  const componentMatch = basename.match(/^(moz-[a-z-]+)\.stories\./);
+  const componentMatch = basename.match(/^(moz-[a-z0-9-]+)\.stories\./);
   if (!componentMatch) return code;
 
   const componentName = componentMatch[1];
@@ -54,10 +54,9 @@ export function injectStoriesFtl(code, id, firefoxRoot) {
 
   if (!ftlContent) return code;
 
-  // Find the fluent template literal and append the FTL content before its closing backtick.
-  // The pattern is: fluent: `...content...`
-  // We insert the FTL content only if it's not already present.
-  const fluentRe = /(fluent:\s*`)([\s\S]*?)(`)/;
+  // Match `fluent:` only at the start of a line (after optional whitespace) to avoid
+  // false-positives against string literals or comments containing those characters.
+  const fluentRe = /^(\s*fluent:\s*`)([\s\S]*?)(`)/m;
   const match = code.match(fluentRe);
   if (!match) return code;
 

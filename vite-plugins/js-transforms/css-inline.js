@@ -90,6 +90,7 @@ export function inlineCss(code, id, resolver) {
         const linkTagRe = /<link(?:\s[\s\S]*?)?>/gs;
         let newRaw = raw;
         let offset = 0;
+        let elemChanged = false;
 
         for (const match of [...raw.matchAll(linkTagRe)]) {
           const tagStr = match[0];
@@ -108,10 +109,11 @@ export function inlineCss(code, id, resolver) {
           const start = (match.index ?? 0) - offset;
           newRaw = newRaw.slice(0, start) + newRaw.slice(start + tagStr.length);
           offset += tagStr.length;
+          elemChanged = true;
           changed = true;
         }
 
-        if (changed) {
+        if (elemChanged) {
           elem.value.raw = newRaw;
           elem.value.cooked = newRaw;
         }
