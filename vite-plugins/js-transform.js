@@ -104,6 +104,17 @@ export default function jsTransform({ firefoxRoot, chromeMapPath, mozPrefs = {} 
       };
 
       let result = code;
+
+      // panel-list is a globally registered element in Firefox but needs an explicit
+      // import outside it. Inject a side-effect import into any component that queries
+      // for it by localName at runtime.
+      if (
+        result.includes('.localName == "panel-list"') &&
+        !id.includes('panel-list/panel-list')
+      ) {
+        result = 'import "../panel-list/panel-list.mjs";\n' + result;
+      }
+
       result = injectStoriesFtl(result, id, firefoxRoot);
       result = inlineCss(result, id, resolver);
       result = transformImgToAcornIcon(result);

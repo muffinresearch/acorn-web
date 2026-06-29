@@ -73,6 +73,20 @@ const stylesheets = (await Promise.all(
 // Component JS files only — stylesheets are handled by the cssTransform plugin.
 const input = await buildInput({ firefoxRoot, componentGlobs });
 
+// Non-moz-* widget components that are runtime dependencies of extracted moz-* components.
+// These aren't statically imported in Firefox source (they're global there), so they need
+// to be added explicitly so Rollup can bundle them and our import-injection transform works.
+const extraWidgets = [
+  'toolkit/content/widgets/panel-list/panel-list.mjs',
+];
+for (const rel of extraWidgets) {
+  const absPath = path.join(resolvedFirefoxRoot, rel);
+  if (fs.existsSync(absPath)) {
+    const name = 'components/' + rel.split('widgets/')[1].replace(/\.[mc]?js$/, '');
+    input[name] = absPath;
+  }
+}
+
 /**
  * Maps an absolute module path from the Firefox source tree to the output path
  * under dist/, mirroring what the Rust tool did:
@@ -95,8 +109,8 @@ function distPath(id) {
   if (id.startsWith(resolvedFirefoxRoot)) {
     const rel = path.relative(resolvedFirefoxRoot, id);
 
-    // Widget components: toolkit/content/widgets/moz-foo/bar.mjs → components/moz-foo/bar.mjs
-    const widgetMatch = rel.match(/^toolkit\/content\/widgets\/(moz-[^/]+)\/(.+)$/);
+    // Widget components: toolkit/content/widgets/{name}/{file} → components/{name}/{file}
+    const widgetMatch = rel.match(/^toolkit\/content\/widgets\/([^/]+)\/(.+)$/);
     if (widgetMatch) {
       return `components/${widgetMatch[1]}/${widgetMatch[2]}`;
     }
