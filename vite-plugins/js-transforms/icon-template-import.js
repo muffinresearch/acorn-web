@@ -9,7 +9,7 @@ import recast from 'recast';
 import * as t from '@babel/types';
 import { parseFragment } from 'parse5';
 import { parser } from './parser.js';
-import { applySvgContextFill } from '../svg-transform.js';
+import { transformSvgContent } from '../svg-transform.js';
 
 const ASSET_ATTRS = new Set(['src', 'iconsrc']);
 
@@ -20,7 +20,7 @@ const ASSET_ATTRS = new Set(['src', 'iconsrc']);
  * @param {(opts: { type: 'asset', fileName: string, source: string }) => string} emitFile
  * @returns {string}
  */
-export function transformIconTemplateImports(code, id, resolver, emitFile) {
+export function transformIconTemplateImports(code, id, resolver, emitFile, mozPrefs = {}) {
   if (!code.includes('chrome://')) return code;
 
   const ast = recast.parse(code, { parser });
@@ -59,7 +59,7 @@ export function transformIconTemplateImports(code, id, resolver, emitFile) {
         quasi.quasis.splice(quasiIndex + 1, 0,
           t.templateElement({ raw: after, cooked: after }, isTail)
         );
-        quasi.expressions.splice(quasiIndex, 0, buildAssetExpression(absPath, emitFile));
+        quasi.expressions.splice(quasiIndex, 0, buildAssetExpression(absPath, emitFile, mozPrefs));
 
         changed = true;
         quasiIndex += 2;
@@ -119,9 +119,9 @@ function findFirstChromeAssetAttr(raw, fileId, resolver) {
  * @param {string} absPath - absolute path to the SVG in the Firefox source tree
  * @param {(opts: { type: 'asset', fileName: string, source: string }) => string} emitFile
  */
-function buildAssetExpression(absPath, emitFile) {
+function buildAssetExpression(absPath, emitFile, mozPrefs = {}) {
   const source = fs.readFileSync(absPath, 'utf8');
-  const transformed = applySvgContextFill(source);
+  const transformed = transformSvgContent(source, mozPrefs);
 
   const referenceId = emitFile({
     type: 'asset',

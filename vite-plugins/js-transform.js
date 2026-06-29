@@ -66,7 +66,7 @@ if (!customElements.get("acorn-icon")) {
  * @param {{ firefoxRoot: string, chromeMapPath: string }} options
  * @returns {import('vite').Plugin}
  */
-export default function jsTransform({ firefoxRoot, chromeMapPath }) {
+export default function jsTransform({ firefoxRoot, chromeMapPath, mozPrefs = {} }) {
   /** @type {import('./chrome-map-parser.js').ChromeMapResolver | null} */
   let resolver = null;
 
@@ -107,16 +107,12 @@ export default function jsTransform({ firefoxRoot, chromeMapPath }) {
       result = injectStoriesFtl(result, id, firefoxRoot);
       result = inlineCss(result, id, resolver);
       result = transformImgToAcornIcon(result);
-      result = transformIconTemplateImports(result, id, resolver, emitFile);
+      result = transformIconTemplateImports(result, id, resolver, emitFile, mozPrefs);
       result = guardCustomElements(result);
       result = removeMozXulStatements(result);
       result = guardDocumentL10n(result);
       result = inlineCssIconProps(result);
-      // Stories files are demo content — unresolved chrome:// URLs in stories
-      // may reference browser-specific assets outside the toolkit library scope.
-      if (!id.endsWith('.stories.mjs')) {
-        result = rewriteRemainingChromeUrls(result, id, resolver, emitFile, firefoxRoot);
-      }
+      result = rewriteRemainingChromeUrls(result, id, resolver, emitFile, firefoxRoot, mozPrefs);
 
       return result === code ? null : { code: result, map: null };
     },

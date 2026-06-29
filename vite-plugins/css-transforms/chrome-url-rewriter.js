@@ -10,14 +10,15 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { transformSvgContent } from '../svg-transform.js';
 
 /**
  * @param {import('../chrome-map-parser.js').ChromeMapResolver} resolver
- * @param {{ firefoxRoot?: string, emitFile?: (opts: { type: string, fileName: string, source: string }) => void }} [opts]
+ * @param {{ firefoxRoot?: string, emitFile?: (opts: { type: string, fileName: string, source: string }) => void, mozPrefs?: Record<string, boolean> }} [opts]
  * @returns {import('postcss').Plugin}
  */
 export function createChromeUrlRewriter(resolver, opts = {}) {
-  const { firefoxRoot, emitFile } = opts;
+  const { firefoxRoot, emitFile, mozPrefs = {} } = opts;
   const emitMode = !!(firefoxRoot && emitFile);
 
   return {
@@ -48,7 +49,7 @@ export function createChromeUrlRewriter(resolver, opts = {}) {
         if (isSvg && emitMode) {
           // Standalone CSS: emit the SVG as a dist asset and compute a relative path
           // from the current CSS file's OUTPUT location to assets/icons/{basename}.
-          const svgContent = fs.readFileSync(resolved, 'utf8');
+          const svgContent = transformSvgContent(fs.readFileSync(resolved, 'utf8'), mozPrefs);
           const basename = path.basename(resolved);
           const fileName = `assets/icons/${basename}`;
           emitFile?.({ type: 'asset', fileName, source: svgContent });
@@ -67,7 +68,7 @@ export function createChromeUrlRewriter(resolver, opts = {}) {
 
         if (isSvg && !emitMode) {
           // CSS-in-JS: inline as base64 data URI (relative paths break inside Shadow DOM)
-          const svgContent = fs.readFileSync(resolved, 'utf8');
+          const svgContent = transformSvgContent(fs.readFileSync(resolved, 'utf8'), mozPrefs);
           const b64 = Buffer.from(svgContent).toString('base64');
           return `data:image/svg+xml;base64,${b64}${suffix}`;
         }

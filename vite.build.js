@@ -46,6 +46,13 @@ function resolveChromeMap(ffRoot) {
   return chosen;
 }
 
+// Firefox preference values used to evaluate @media -moz-pref("pref.name") blocks in SVGs and CSS.
+// Prefs absent from this map default to false (disabled branch kept, enabled branch dropped).
+/** @type {Record<string, boolean>} */
+const mozPrefs = {
+  'browser.nova.enabled': true,
+};
+
 const componentGlobs = [
   'toolkit/content/widgets/moz-*/moz-*.mjs',
 ];
@@ -135,9 +142,9 @@ export default defineConfig({
   css: { modules: false },
   plugins: [
     chromeResolver({ firefoxRoot: resolvedFirefoxRoot, chromeMapPath: resolvedChromeMap }),
-    svgTransform(),
-    cssTransform({ firefoxRoot: resolvedFirefoxRoot, chromeMapPath: resolvedChromeMap, stylesheets }),
-    jsTransform({ firefoxRoot: resolvedFirefoxRoot, chromeMapPath: resolvedChromeMap }),
+    svgTransform({ mozPrefs }),
+    cssTransform({ firefoxRoot: resolvedFirefoxRoot, chromeMapPath: resolvedChromeMap, stylesheets, mozPrefs }),
+    jsTransform({ firefoxRoot: resolvedFirefoxRoot, chromeMapPath: resolvedChromeMap, mozPrefs }),
     codegen({ componentGlobs, firefoxRoot: resolvedFirefoxRoot }),
     docs({
       firefoxRoot: resolvedFirefoxRoot,

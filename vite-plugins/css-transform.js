@@ -18,10 +18,35 @@ import { createChromeUrlRewriter } from './css-transforms/chrome-url-rewriter.js
 import { emitAndRewriteChromeAtImports } from './css-transforms/chrome-import-inliner.js';
 
 /**
- * @param {{ firefoxRoot: string, chromeMapPath: string, stylesheets?: string[] }} options
+ * PostCSS plugin that evaluates @media -moz-pref("prefname") { ... } blocks.
+ * Enabled prefs have their block contents kept (wrapper removed); disabled/absent prefs
+ * have the entire block removed. Mirrors how Firefox evaluates these at runtime.
+ * @param {Record<string, boolean>} mozPrefs
+ * @returns {import('postcss').Plugin}
+ */
+function createMozPrefPlugin(mozPrefs) {
+  return {
+    postcssPlugin: 'moz-pref-strip',
+    AtRule: {
+      media(atRule) {
+        const match = atRule.params.match(/-moz-pref\("([^"]+)"\)/);
+        if (!match) return;
+        const enabled = mozPrefs[match[1]] ?? false;
+        if (enabled) {
+          atRule.replaceWith(...atRule.nodes);
+        } else {
+          atRule.remove();
+        }
+      },
+    },
+  };
+}
+
+/**
+ * @param {{ firefoxRoot: string, chromeMapPath: string, stylesheets?: string[], mozPrefs?: Record<string, boolean> }} options
  * @returns {import('vite').Plugin}
  */
-export default function cssTransform({ firefoxRoot, chromeMapPath, stylesheets = [] }) {
+export default function cssTransform({ firefoxRoot, chromeMapPath, stylesheets = [], mozPrefs = {} }) {
   /** @type {import('./chrome-map-parser.js').ChromeMapResolver | null} */
   let resolver = null;
 
@@ -65,8 +90,9 @@ export default function cssTransform({ firefoxRoot, chromeMapPath, stylesheets =
 
         // Create processor here so it captures this emitFile instance.
         const processor = postcss([
+          createMozPrefPlugin(mozPrefs),
           iconPropertyPlugin,
-          createChromeUrlRewriter(resolver, { firefoxRoot, emitFile }),
+          createChromeUrlRewriter(resolver, { firefoxRoot, emitFile, mozPrefs }),
         ]);
 
         // Rewrite chrome:// @imports (emitting referenced files recursively).
@@ -93,7 +119,7 @@ export default function cssTransform({ firefoxRoot, chromeMapPath, stylesheets =
       // The processor is created per-transform so it can capture the current emitFile.
       const processor = postcss([
         iconPropertyPlugin,
-        createChromeUrlRewriter(resolver, { firefoxRoot, emitFile }),
+        createChromeUrlRewriter(resolver, { firefoxRoot, emitFile, mozPrefs }),
       ]);
 
       // Step 1: emit referenced chrome:// CSS files as dist assets and rewrite @imports.

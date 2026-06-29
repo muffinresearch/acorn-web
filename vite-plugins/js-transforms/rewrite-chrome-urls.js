@@ -5,6 +5,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { transformSvgContent } from '../svg-transform.js';
 
 /**
  * @param {string} code
@@ -12,9 +13,10 @@ import path from 'node:path';
  * @param {import('../chrome-map-parser.js').ChromeMapResolver} resolver
  * @param {(opts: { type: 'asset', fileName: string, source: string }) => string} emitFile
  * @param {string} [firefoxRoot] - used to derive collision-safe output paths for emitted CSS assets
+ * @param {Record<string, boolean>} [mozPrefs] - Firefox pref values for -moz-pref() evaluation
  * @returns {string}
  */
-export function rewriteRemainingChromeUrls(code, id, resolver, emitFile, firefoxRoot) {
+export function rewriteRemainingChromeUrls(code, id, resolver, emitFile, firefoxRoot, mozPrefs = {}) {
   if (!code.includes('chrome://') && !code.includes('resource://')) return code;
 
   let result = '';
@@ -60,13 +62,25 @@ export function rewriteRemainingChromeUrls(code, id, resolver, emitFile, firefox
 
     if (resolved) {
       if (resolved.endsWith('.svg')) {
-        // Inline SVG as a plain data URL string — not wrapped in new URL() so
-        // Vite's dev server won't try to re-resolve it as a relative path.
+        // Emit SVG as a dist asset and replace the surrounding string literal with
+        // import.meta.ROLLUP_FILE_URL_<id>. Rollup resolves this to a correct relative
+        // URL at bundle time. Falls back to a data URI for unquoted contexts (rare).
         const source = fs.readFileSync(resolved, 'utf8');
-        const transformed = source
-          .replace(/fill="context-fill[^"]*"/g, 'fill="black"')
-          .replace(/\s*fill-opacity="context-fill-opacity"/g, '');
-        result += `data:image/svg+xml,${encodeURIComponent(transformed)}${suffix}`;
+        const transformed = transformSvgContent(source, mozPrefs);
+        const referenceId = emitFile({
+          type: 'asset',
+          fileName: `assets/icons/${path.basename(resolved)}`,
+          source: transformed,
+        });
+        const quoteChar = result.length > 0 ? result[result.length - 1] : '';
+        if ((quoteChar === '"' || quoteChar === "'" || quoteChar === '`') && code[end] === quoteChar) {
+          result = result.slice(0, -1); // remove opening quote already appended
+          result += 'import.meta.ROLLUP_FILE_URL_' + referenceId + suffix;
+          nextI = end + 1; // skip closing quote
+        } else {
+          // Unquoted context: data URI fallback
+          result += `data:image/svg+xml,${encodeURIComponent(transformed)}${suffix}`;
+        }
       } else if (resolved.endsWith('.css')) {
         // Emit CSS as an asset and replace the surrounding string literal with
         // import.meta.ROLLUP_FILE_URL_<id>. Rollup resolves this to a proper
@@ -94,7 +108,10 @@ export function rewriteRemainingChromeUrls(code, id, resolver, emitFile, firefox
         result += rel + suffix;
       }
     } else {
-      throw new Error(`chrome-resolver: no mapping for ${url} in ${id}`);
+      // Leave unresolvable URLs as-is; warn so they're visible but don't break the build.
+      // Stories files commonly have chrome:// demo values that may be outside toolkit scope.
+      console.warn(`[acorn-web] chrome-resolver: no mapping for ${url} in ${path.basename(id)}`);
+      result += url + suffix;
     }
     i = nextI;
   }
