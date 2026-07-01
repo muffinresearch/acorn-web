@@ -51,7 +51,7 @@ export async function buildInput({ firefoxRoot, componentGlobs }) {
 function globBase(pattern) {
   const parts = pattern.split('/');
   const firstGlob = parts.findIndex(p => p.includes('*'));
-  return firstGlob === -1 ? '' : parts.slice(0, firstGlob).join('/') + '/';
+  return parts.slice(0, firstGlob).join('/') + '/';
 }
 
 /**

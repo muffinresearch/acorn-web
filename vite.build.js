@@ -114,9 +114,6 @@ function distPath(id) {
     if (widgetMatch) {
       return `components/${widgetMatch[1]}/${widgetMatch[2]}`;
     }
-
-    // Fallthrough: any other Firefox source file → dependencies/
-    return `dependencies/${path.basename(id)}`;
   }
 
   return `dependencies/${path.basename(id)}`;

@@ -8,9 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const FTL_SEARCH_DIRS = [
-  'toolkit/locales/en-US/toolkit/global',
-];
+const FTL_DIR = 'toolkit/locales/en-US/toolkit/global';
 
 /**
  * Converts a kebab-case component name to a camelCase FTL filename.
@@ -43,14 +41,8 @@ export function injectStoriesFtl(code, id, firefoxRoot) {
   const ftlName = componentToFtlName(componentName);
 
   // Search for the FTL file
-  let ftlContent = null;
-  for (const dir of FTL_SEARCH_DIRS) {
-    const ftlPath = path.join(firefoxRoot, dir, ftlName);
-    if (fs.existsSync(ftlPath)) {
-      ftlContent = fs.readFileSync(ftlPath, 'utf8').trim();
-      break;
-    }
-  }
+  const ftlPath = path.join(firefoxRoot, FTL_DIR, ftlName);
+  const ftlContent = fs.existsSync(ftlPath) ? fs.readFileSync(ftlPath, 'utf8').trim() : null;
 
   if (!ftlContent) return code;
 

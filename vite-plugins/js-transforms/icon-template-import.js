@@ -10,6 +10,7 @@ import * as t from '@babel/types';
 import { parseFragment } from 'parse5';
 import { parser } from './parser.js';
 import { transformSvgContent } from '../svg-transform.js';
+import { walkParse5 } from '../utils.js';
 
 const ASSET_ATTRS = new Set(['src', 'iconsrc']);
 
@@ -87,7 +88,7 @@ const WRAP_LEN = WRAP.length;
 function findFirstChromeAssetAttr(raw, fileId, resolver) {
   const frag = parseFragment(WRAP + raw + '</div>', { sourceCodeLocationInfo: true });
 
-  for (const node of walk(frag)) {
+  for (const node of walkParse5(frag)) {
     if (!node.attrs) continue;
     for (const attr of node.attrs) {
       if (!ASSET_ATTRS.has(attr.name) || !resolver.isInternalUrl(attr.value)) continue;
@@ -136,10 +137,3 @@ function buildAssetExpression(absPath, emitFile, mozPrefs = {}) {
   );
 }
 
-/** @param {import('parse5').DefaultTreeAdapterMap['parentNode']} node */
-function* walk(node) {
-  yield node;
-  for (const child of node.childNodes ?? []) {
-    yield* walk(child);
-  }
-}

@@ -13,9 +13,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import postcss from 'postcss';
+import { createChromeMapResolver } from './chrome-map-parser.js';
 import iconPropertyPlugin from './css-transforms/icon-property-transform.js';
 import { createChromeUrlRewriter } from './css-transforms/chrome-url-rewriter.js';
 import { emitAndRewriteChromeAtImports } from './css-transforms/chrome-import-inliner.js';
+import { makeDeduplicatedEmitFile } from './utils.js';
 
 /**
  * PostCSS plugin that evaluates @media -moz-pref("prefname") { ... } blocks.
@@ -53,27 +55,11 @@ export default function cssTransform({ firefoxRoot, chromeMapPath, stylesheets =
   // Deduplicate emitted assets across all CSS transforms in the build.
   const emittedAssets = new Map();
 
-  /**
-   * Wraps this.emitFile with deduplication — identical fileNames share a single emission.
-   * @param {(opts: object) => string} rawEmitFile - bound this.emitFile
-   * @returns {(opts: { type: string, fileName: string, source: string }) => string}
-   */
-  function makeEmitFile(rawEmitFile) {
-    return (opts) => {
-      const { fileName } = opts;
-      if (emittedAssets.has(fileName)) return emittedAssets.get(fileName);
-      const ref = rawEmitFile(opts);
-      emittedAssets.set(fileName, ref);
-      return ref;
-    };
-  }
-
   return {
     name: 'firefox-css-transform',
     enforce: 'pre',
 
     async buildStart() {
-      const { createChromeMapResolver } = await import('./chrome-map-parser.js');
       resolver = createChromeMapResolver(firefoxRoot, chromeMapPath);
       emittedAssets.clear();
 
@@ -83,7 +69,7 @@ export default function cssTransform({ firefoxRoot, chromeMapPath, stylesheets =
       // We do this in buildStart rather than treating CSS files as Rollup input modules
       // because Vite's internal CSS entry handling emits them via its own asset pipeline,
       // which bypasses the transform hook — leaving chrome:// URLs unrewritten.
-      const emitFile = makeEmitFile(this.emitFile.bind(this));
+      const emitFile = makeDeduplicatedEmitFile(this.emitFile.bind(this), emittedAssets);
 
       for (const cssFile of stylesheets) {
         const content = fs.readFileSync(cssFile, 'utf8');
@@ -114,7 +100,7 @@ export default function cssTransform({ firefoxRoot, chromeMapPath, stylesheets =
       if (!resolver) return null;
 
       // Build a per-transform emitFile wrapper that deduplicates by fileName.
-      const emitFile = makeEmitFile(this.emitFile.bind(this));
+      const emitFile = makeDeduplicatedEmitFile(this.emitFile.bind(this), emittedAssets);
 
       // The processor is created per-transform so it can capture the current emitFile.
       const processor = postcss([

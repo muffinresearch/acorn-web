@@ -3,6 +3,8 @@
 // Sub-transforms run in order; img-to-acorn-icon runs before icon-template-import
 // so img tags are intact when parse5 processes them.
 
+import { createChromeMapResolver } from './chrome-map-parser.js';
+import { makeDeduplicatedEmitFile } from './utils.js';
 import { inlineCss } from './js-transforms/css-inline.js';
 import { transformImgToAcornIcon, ACORN_ICON_VIRTUAL } from './js-transforms/img-to-acorn-icon.js';
 import { transformIconTemplateImports } from './js-transforms/icon-template-import.js';
@@ -79,7 +81,6 @@ export default function jsTransform({ firefoxRoot, chromeMapPath, mozPrefs = {} 
     name: 'firefox-js-transform',
 
     async buildStart() {
-      const { createChromeMapResolver } = await import('./chrome-map-parser.js');
       resolver = createChromeMapResolver(firefoxRoot, chromeMapPath);
       emittedAssets.clear();
     },
@@ -96,12 +97,7 @@ export default function jsTransform({ firefoxRoot, chromeMapPath, mozPrefs = {} 
       if (!id.match(/\.[mc]?js(\?|$)/)) return null;
       if (!resolver) return null;
 
-      const emitFile = ({ type, fileName, source }) => {
-        if (emittedAssets.has(fileName)) return emittedAssets.get(fileName);
-        const referenceId = this.emitFile({ type, fileName, source });
-        emittedAssets.set(fileName, referenceId);
-        return referenceId;
-      };
+      const emitFile = makeDeduplicatedEmitFile(this.emitFile.bind(this), emittedAssets);
 
       let result = code;
 

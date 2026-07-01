@@ -11,6 +11,7 @@ import * as t from '@babel/types';
 import { parseFragment } from 'parse5';
 import postcss from 'postcss';
 import { parser } from './parser.js';
+import { walkParse5 } from '../utils.js';
 
 export const ACORN_ICON_VIRTUAL = 'virtual:acorn-icon';
 
@@ -92,7 +93,7 @@ function renameImgInQuasi(raw) {
   const frag = parseFragment(raw, { sourceCodeLocationInfo: true });
   const replacements = [];
 
-  for (const node of walk(frag)) {
+  for (const node of walkParse5(frag)) {
     if (node.nodeName !== 'img') continue;
     const loc = node.sourceCodeLocation;
     if (!loc) continue;
@@ -143,10 +144,4 @@ function updateCssImgSelectors(css) {
   });
 
   return changed ? root.toString() : css;
-}
-
-/** @param {import('parse5').DefaultTreeAdapterMap['parentNode']} node */
-function* walk(node) {
-  yield node;
-  for (const child of node.childNodes ?? []) yield* walk(child);
 }
