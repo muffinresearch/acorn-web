@@ -2,9 +2,6 @@
 // Renames <img> to <acorn-icon> in html`` templates, updates img CSS selectors in css``
 // templates, and injects a virtual:acorn-icon import.
 // Port of src/transform/js.rs transform_img_to_acorn_icon.
-//
-// Run this BEFORE icon-template-import so img tags are intact and parse5 can see the
-// full <img src="chrome://..."> in each quasi.
 
 import recast from 'recast';
 import * as t from '@babel/types';
@@ -25,21 +22,13 @@ export function transformImgToAcornIcon(code) {
   const ast = recast.parse(code, { parser });
   let imgFound = false;
 
-  // Pass 1: rename <img> → <acorn-icon> in html`` quasis
+  // Pass 1: rename <img> → <acorn-icon> in html`` templates.
+  // Operates on the full quasis array so tags split across expression boundaries are handled.
   recast.visit(ast, {
     visitTaggedTemplateExpression(path) {
       const { tag, quasi } = path.node;
       if (tag.type !== 'Identifier' || tag.name !== 'html') return this.traverse(path);
-
-      for (const elem of quasi.quasis) {
-        if (!elem.value.raw.includes('<img')) continue;
-        const renamed = renameImgInQuasi(elem.value.raw);
-        if (renamed !== elem.value.raw) {
-          elem.value.raw = renamed;
-          elem.value.cooked = renamed;
-          imgFound = true;
-        }
-      }
+      if (renameImgInTemplate(quasi.quasis)) imgFound = true;
       return this.traverse(path);
     },
   });
@@ -83,14 +72,33 @@ export function transformImgToAcornIcon(code) {
   return recast.print(ast).code;
 }
 
+const SENTINEL_PREFIX = '__ACORN_EXPR_';
+const SENTINEL_SUFFIX = '__';
+
+/** @param {number} i @returns {string} */
+function makeSentinel(i) {
+  return `${SENTINEL_PREFIX}${i}${SENTINEL_SUFFIX}`;
+}
+
 /**
- * Uses parse5 sourceCodeLocation to replace each <img ...> or <img .../> with
- * <acorn-icon ...></acorn-icon>, applying replacements in reverse order to preserve offsets.
- * @param {string} raw
- * @returns {string}
+ * Joins all quasis with sentinel placeholders so parse5 sees complete HTML,
+ * renames every <img> → <acorn-icon>, then splits back to update each quasi.
+ * Handles img tags whose attributes span template expression boundaries.
+ * Returns true if any changes were made.
+ * @param {Array} quasis
+ * @returns {boolean}
  */
-function renameImgInQuasi(raw) {
-  const frag = parseFragment(raw, { sourceCodeLocationInfo: true });
+function renameImgInTemplate(quasis) {
+  if (!quasis.some(q => q.value.raw.includes('<img'))) return false;
+
+  const sentinels = quasis.slice(0, -1).map((_, i) => makeSentinel(i));
+  let joined = '';
+  for (let i = 0; i < quasis.length; i++) {
+    joined += quasis[i].value.raw;
+    if (i < sentinels.length) joined += sentinels[i];
+  }
+
+  const frag = parseFragment(joined, { sourceCodeLocationInfo: true });
   const replacements = [];
 
   for (const node of walkParse5(frag)) {
@@ -98,7 +106,7 @@ function renameImgInQuasi(raw) {
     const loc = node.sourceCodeLocation;
     if (!loc) continue;
 
-    const original = raw.slice(loc.startOffset, loc.endOffset);
+    const original = joined.slice(loc.startOffset, loc.endOffset);
     const inner = original.slice(4).trimEnd(); // strip `<img`
     const selfClose = inner.endsWith('/>');
     const attrs = selfClose ? inner.slice(0, -2).trimEnd() : inner.slice(0, -1).trimEnd();
@@ -109,13 +117,52 @@ function renameImgInQuasi(raw) {
     });
   }
 
-  if (replacements.length === 0) return raw;
+  if (replacements.length === 0) return false;
 
-  let result = raw;
+  // Apply replacements in reverse order to preserve offsets
+  let result = joined;
   for (const { start, end, replacement } of [...replacements].reverse()) {
     result = result.slice(0, start) + replacement + result.slice(end);
   }
-  return result;
+
+  // Strip stray </img> end tags — img is void in HTML5 so parse5 excludes them
+  // from the element location; after replacing the start tag they become orphaned.
+  result = result.replace(/<\/img\s*>/g, '');
+
+  // Split back by sentinels and update quasis
+  const parts = splitBySentinels(result, sentinels);
+  let changed = false;
+  for (let i = 0; i < quasis.length; i++) {
+    if (parts[i] !== quasis[i].value.raw) {
+      quasis[i].value.raw = parts[i];
+      quasis[i].value.cooked = parts[i];
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+/**
+ * Splits str by each sentinel in order, returning the parts between them.
+ * @param {string} str
+ * @param {string[]} sentinels
+ * @returns {string[]}
+ */
+function splitBySentinels(str, sentinels) {
+  const parts = [];
+  let remaining = str;
+  for (const sentinel of sentinels) {
+    const idx = remaining.indexOf(sentinel);
+    if (idx === -1) {
+      parts.push(remaining);
+      remaining = '';
+      break;
+    }
+    parts.push(remaining.slice(0, idx));
+    remaining = remaining.slice(idx + sentinel.length);
+  }
+  parts.push(remaining);
+  return parts;
 }
 
 /**
