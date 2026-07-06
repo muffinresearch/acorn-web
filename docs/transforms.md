@@ -1,96 +1,132 @@
 # Rewriting JavaScript and CSS
 
-Once the graph is complete, the writer transforms every kept file before saving
-it. Each rewrite has the same shape: take something that only works inside
-Firefox and replace it with a standard-web equivalent. This document covers the
-JavaScript and CSS transforms. Localization and icon rewrites have their own
-quirks and live in [localization-and-icons.md](./localization-and-icons.md).
-
-The writer in [`pipeline/writer.rs`](../src/pipeline/writer.rs) drives this. It
-walks the graph, and for each
-non-omitted file it calls the JS or CSS transform and writes the result.
+Once files are resolved, the transform plugins rewrite every Firefox-specific
+pattern to a standard-web equivalent. This document covers the JavaScript and
+CSS transforms. Localization and icon rewrites have their own quirks and live in
+[localization-and-icons.md](./localization-and-icons.md).
 
 ## JavaScript
 
-The JS pipeline is in [`src/transform/js.rs`](../src/transform/js.rs). It runs
-in two phases. The first
-phase operates on the syntax tree using `oxc`. The second phase does string
-post-processing for patterns that are hard to express as tree edits.
+The JS pipeline lives in `src/vite-plugins/js-transform.js` and
+`src/vite-plugins/js-transforms/`. All transforms use
+[recast](https://github.com/benjamn/recast) + `@babel/parser` for AST
+manipulation (strict mode disabled, since Firefox source is non-strict).
 
-### AST phase
+### Transform sequence
 
-The tree is parsed once and four transformers run over it in order. They live in
-[`src/transform/js_transform/`](../src/transform/js_transform/).
+The transforms run in this order for every `.mjs` / `.js` file:
 
-1. **`CssInlineTransformer`**
-   ([`css_inline_transform.rs`](../src/transform/js_transform/css_inline_transform.rs))
-   handles components that load styles through a `<link rel="stylesheet">` tag in
-   an `html` template. Bundlers need styles as a value attached to the class, so
-   the transformer removes the link and injects a `static styles` property built
-   from the CSS content.
-2. **`ImportCssTransformer`**
-   ([`import_css_transform.rs`](../src/transform/js_transform/import_css_transform.rs))
-   adds the `css` import from Lit when the previous step inlined any styles, since
-   the generated `static styles` property uses the `css` tag.
-3. **`UrlTransformer`**
-   ([`url_transform.rs`](../src/transform/js_transform/url_transform.rs)) rewrites
-   every import source. A `chrome://` URL becomes a relative path into `dist/`.
-   Default CSS imports get a `?url` suffix so Vite returns the asset URL as a
-   string instead of processing it as a CSS module. An import with no known
-   mapping is an error, which surfaces gaps in the chrome map early.
-4. **`IconTemplateImportTransformer`**
-   ([`icon_template_import.rs`](../src/transform/js_transform/icon_template_import.rs))
-   finds icon URLs used as attributes inside `html` templates and rewrites them
-   to `new URL('./path', import.meta.url).href`, which a bundler can analyze and
-   include.
+1. **FTL injection** (`js-transforms/stories-ftl-inject.js`) — Detects story
+   files and appends component-specific FTL content to their
+   `parameters.fluent` string, so Storybook's Fluent addon picks up the right
+   strings without any manual setup.
 
-### String phase
+2. **CSS inlining** (`js-transforms/css-inline.js`) — Finds `<link
+   rel="stylesheet">` tags inside `html` tagged templates and inlines them as
+   Lit `static styles = [...(Super.styles ?? []), css\`...\`]` class properties.
+   The inlined CSS is transformed (icon property + chrome URL rewrites) before
+   injection. A position-based class lookup builds the classBody→superClassName
+   map — `parentPath` walking is avoided due to recast limitations.
 
-After codegen turns the tree back into source, several regex-based passes run:
+3. **img → acorn-icon** (`js-transforms/img-to-acorn-icon.js`) — Renames
+   `<img>` to `<acorn-icon>` inside `html` templates and updates CSS selectors
+   to target both (`img, acorn-icon`). Expression boundaries are handled by
+   temporarily replacing them with unique sentinel strings before passing the
+   HTML to parse5, so tag matching works across template literal expressions.
+   Injects a `virtual:acorn-icon` import.
 
-- Guard `customElements.define` calls with an existence check, so importing a
-  component twice does not throw.
-- Convert `-moz-context-properties` inside inline `css` templates to the
-  `mask-image` approach (see the icons document).
-- Replace `<img>` with `<acorn-icon>` in `html` templates.
-- Replace any `chrome://` URLs left in plain strings that the AST pass did not
-  reach.
-- Remove `MozXULElement.insertFTLIfNeeded` calls, since components no longer
-  auto-load localization.
-- Guard `document.l10n` calls so a component renders in English when no
-  localization is set up.
+4. **Icon template imports** (`js-transforms/icon-template-import.js`) —
+   Rewrites `src=` and `iconsrc=` attributes in `html` templates that contain
+   `chrome://` icon URLs. Each SVG is read, transformed (context-fill rewrite +
+   moz-pref evaluation), and emitted as a dist asset. The attribute value is
+   replaced with `import.meta.ROLLUP_FILE_URL_<id>`, which Rollup resolves to
+   the correct relative URL at bundle time.
+
+5. **Guards** (`js-transforms/guards.js`) — Three AST transforms:
+   - Wraps `customElements.define("x", X)` in `if (!customElements.get("x"))
+     { ... }` so importing a component twice does not throw.
+   - Removes `MozXULElement.insertFTLIfNeeded(...)` calls entirely (components
+     no longer auto-load localization).
+   - Wraps `document.l10n.*` expression statements in `if (document.l10n) {
+     ... }` so the component renders in English when no localization is
+     configured.
+
+6. **CSS icon props in templates** (`js-transforms/inline-css-icon-props.js`)
+   — Applies the icon property transform (PostCSS-based) to `css` tagged
+   templates that contain `-moz-context-properties`, so inline styles get the
+   same `mask-image` conversion as external CSS files.
+
+7. **Remaining chrome URL rewrite** (`js-transforms/rewrite-chrome-urls.js`) —
+   A final linear scan for any `chrome://` or `resource://` URLs still present
+   in string literals or CSS-in-JS after earlier passes. SVGs are emitted as
+   assets and replaced with `import.meta.ROLLUP_FILE_URL_*`; CSS files are
+   emitted and replaced with relative paths; unresolvable URLs are left in
+   place with a console warning.
+
+### Virtual module
+
+`js-transform.js` provides a virtual `virtual:acorn-icon.mjs` module via
+Vite's `resolveId` / `load` hooks. This is the `<acorn-icon>` custom element,
+which renders SVGs as `mask-image` so they inherit color from the parent. See
+[localization-and-icons.md](./localization-and-icons.md).
+
+### Asset deduplication
+
+Both the JS and CSS plugins can emit the same SVG icon when multiple components
+reference it. `utils.js` exports `makeDeduplicatedEmitFile` which wraps Rollup's
+`emitFile` to skip duplicates by filename, suppressing the resulting Rollup
+warning.
 
 ## CSS
 
-The CSS pipeline is in [`src/transform/css.rs`](../src/transform/css.rs). It also
-runs in two phases.
+The CSS pipeline lives in `src/vite-plugins/css-transform.js` and
+`src/vite-plugins/css-transforms/`. It uses [PostCSS](https://postcss.org/) for
+declaration-level transforms.
 
-### Visitor phase
+### PostCSS pipeline
 
-The stylesheet is parsed with `lightningcss` and two visitors mutate it. Both
-live in [`src/transform/css_transform/`](../src/transform/css_transform/).
+Three PostCSS plugins run in order:
 
-1. **`UrlReplacer`**
-   ([`url_replacer.rs`](../src/transform/css_transform/url_replacer.rs)) rewrites
-   every `url()` value from a `chrome://` URL to a relative path. It preserves any
-   query string or fragment, so a reference like `icon.svg#star` keeps its
-   fragment.
-2. **`ImportReplacer`**
-   ([`import_replacer.rs`](../src/transform/css_transform/import_replacer.rs))
-   rewrites every `@import` URL the same way.
+1. **`createMozPrefPlugin`** — Evaluates `@media -moz-pref("pref.name")` blocks.
+   If the pref is in the `mozPrefs` map and set to `true`, the block's contents
+   are kept and the `@media` wrapper removed. Otherwise the whole block is
+   dropped. This strips Firefox-specific feature-flag guards at build time.
 
-Two `lightningcss` details matter here. Parsing must enable the `NESTING` flag
-for nested rules. And a custom `visit_rule` must call `rule.visit_children(self)`
-itself, because the visitor does not descend into nested rules automatically. If
-it forgets, `url()` references inside `@media` or nested blocks are missed.
+2. **`iconPropertyPlugin`** (`css-transforms/icon-property-transform.js`) —
+   Converts the `-moz-context-properties` icon coloring pattern to a
+   cross-browser `mask-image` approach. See
+   [localization-and-icons.md](./localization-and-icons.md).
 
-### String phase
+3. **`createChromeUrlRewriter`** (`css-transforms/chrome-url-rewriter.js`) —
+   Rewrites `url(chrome://...)` declarations. Behavior differs by context:
+   - **Standalone CSS** (emitted as a dist asset): resolves the URL to a
+     filesystem path, emits the file as an asset, and rewrites to a relative
+     path.
+   - **CSS-in-JS** (inlined into a component's Shadow DOM): emits the file as
+     an asset but uses a base64 data URI instead, because relative paths do not
+     work inside Shadow DOM.
 
-After the visitors run, `transform_icon_properties`
-([`icon_property_transform.rs`](../src/transform/css_transform/icon_property_transform.rs))
-converts the
-`-moz-context-properties` icon pattern to a cross-browser `mask-image` approach.
-This is string-based rather than a visitor, because `-moz-context-properties` is
-a custom property that `lightningcss` does not model. A final pass catches any
-`chrome://` URL the visitors did not reach. The details are in the icons
-document.
+### @import handling (`css-transforms/chrome-import-inliner.js`)
+
+`@import url(chrome://...)` rules are handled separately from `url()` values,
+because they import whole files rather than reference assets.
+
+Two modes:
+
+- **Inline mode** (`inlineChromeAtImports`) — Used for CSS-in-JS. The imported
+  file is read and its content substituted for the `@import` rule, recursively.
+  Shadow DOM cannot use `@import`, so the whole dependency tree must be inlined.
+- **Emit mode** (`emitAndRewriteChromeAtImports`) — Used for standalone CSS
+  files. The imported file is transformed and emitted as a dist asset, and the
+  `@import` URL is rewritten to a relative path. This mirrors the Firefox source
+  tree structure in `dist/assets/`.
+
+Both modes track seen files to prevent infinite recursion.
+
+### Standalone stylesheet handling
+
+Standalone stylesheets (those listed in `stylesheetGlobs` in `vite.build.js`)
+are not added to the Rollup input map. Instead, `css-transform.js` processes
+them directly in its `buildStart` hook and emits them as assets via
+`this.emitFile`. This avoids Vite's internal CSS module pipeline, which would
+treat them as CSS modules and transform them incorrectly.

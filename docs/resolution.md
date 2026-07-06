@@ -1,107 +1,70 @@
-# Finding files and building the graph
+# Finding files: URL resolution
 
-Before anything can be transformed, the pipeline has to know which files exist,
-where they live on disk, and how they depend on each other. This document covers
-URL resolution, path finding, discovery, and the dependency graph.
+Before anything can be transformed, the pipeline has to resolve where source
+files actually live on disk. Firefox components rarely import by real path —
+they use abstract URLs like `chrome://global/skin/button.css` or
+`resource://gre/modules/foo.mjs`. These namespaces are wired up during the
+Firefox build and do not map to disk in any obvious way. To extract a component,
+the build must reverse that mapping.
 
-## Why URL resolution is needed
+## The chrome map
 
-Firefox code rarely imports a file by its real path. It uses abstract URLs such
-as `chrome://global/skin/button.css` or `resource://gre/modules/foo.mjs`. These
-namespaces are wired up at build time and do not map to disk in any obvious way.
-To extract a component, the tool must reverse that mapping and find the real
-source file behind each URL.
+`chrome-map.json` is produced during a Firefox build. It records how the build
+wires URLs to artifacts. The file has three top-level arrays:
+
+- **`prefixMap`** — maps URL prefixes to bundle paths. A bundle path can itself
+  be another `chrome://` URL, so resolution can chain.
+- **`aliasMap`** — redirects one URL prefix to another. The resolver follows
+  alias chains recursively, with a depth limit to guard against cycles.
+- **`sourceMap`** — maps build-output (objdir) paths back to original source
+  tree paths.
 
 ## The chrome map resolver
 
-The resolver lives in
-[`src/utils/chrome_map_resolver.rs`](../src/utils/chrome_map_resolver.rs). It
-reads
-`chrome-map.json`, which Firefox produces with
-`./mach build-backend --backend ChromeMap`. The file records how the build wires
-URLs to artifacts. The resolver decodes it into three lookups:
+`src/vite-plugins/chrome-map-parser.js` loads `chrome-map.json` and exposes a
+`createChromeMapResolver(firefoxRoot, chromeMapPath)` factory that returns a
+resolver object.
 
-- `prefix_map` maps URL prefixes to bundle paths. Lookups try the longest prefix
-  first, and a bundle path can itself be another `chrome://` URL, so resolution
-  can chain.
-- `alias_map` redirects one URL to another. The resolver follows alias chains
-  recursively, with a depth limit to guard against cycles.
-- `source_map` maps build-output paths back to the original source paths.
+Resolution for a given URL proceeds in three steps:
 
-The entry point is `resolve_url`. Given a `chrome://` or `resource://` URL, it
-returns an absolute filesystem path inside the Firefox source tree.
+1. **Alias resolution.** The alias map is checked for a matching prefix. If
+   found, the URL is rewritten and the process restarts (up to 10 hops to
+   prevent cycles).
+2. **Prefix lookup.** The prefix map is searched longest-prefix-first for a
+   match. The matched prefix is stripped and the remainder appended to the
+   bundle path. If the resulting path is another `chrome://` URL, resolution
+   recurses.
+3. **Source lookup.** The resolved objdir path is looked up in the source map
+   to find the actual source file. The absolute filesystem path is returned.
 
-## The path finder
+If no mapping is found the resolver returns `null`.
 
-[`src/utils/path_finder.rs`](../src/utils/path_finder.rs) gives the rest of the
-pipeline one uniform way to
-resolve any import string. Its `get_path(current_file, import_string)` method
-handles three cases. A `chrome://` or `resource://` URL goes to the resolver. A
-relative path is joined against the importing file's directory and normalized.
-Anything else is an error, which catches import formats the tool does not yet
-understand.
+## The resolver plugin
 
-## Discovery
+`src/vite-plugins/chrome-resolver.js` wraps the chrome map resolver as a Vite
+plugin (enforced `pre` order). Its `resolveId` hook intercepts any module ID
+that starts with `chrome://` or `resource://` and asks the resolver for the
+real path.
 
-Discovery turns config globs into the first nodes of the graph. It lives in
-[`pipeline/discovery.rs`](../src/pipeline/discovery.rs).
+Two special cases short-circuit resolution:
 
-`process_components` globs the `component_paths` patterns and classifies each
-match by extension. A `.mjs` file becomes a `JsComponent`. A `.stories.mjs` or
-`.story.mjs` file becomes a `JsFile`. Other files become `OpaqueFile`. The
-component name comes from the parent directory, so
-`toolkit/content/widgets/moz-button/moz-button.mjs` belongs to the `moz-button`
-component.
+- `lit.all.mjs` — marked external. Storybook's `viteFinal` config provides an
+  alias for this.
+- `resource://gre/modules/*` — marked unresolvable. These are privileged XPCOM
+  modules that have no source counterpart.
 
-`process_global_stylesheets` globs the `globals_stylesheets` patterns and adds
-each match as a `CssFile` targeted at the global styles output.
+## Component and stylesheet discovery
 
-## The dependency graph
+Component discovery happens in `vite.build.js` via `buildInput()` from
+`codegen.js`. It globs the `componentGlobs` patterns against `FIREFOX_ROOT` and
+builds a Rollup input map. Story files (`.stories.mjs`) are included as
+separate entry points so they are not bundled into the component modules.
 
-The graph in [`src/dependency_graph.rs`](../src/dependency_graph.rs) is a
-directed graph from `petgraph`.
-Nodes are files, edges are imports, and each edge keeps the original import
-string so it can be rewritten later.
+Extra widget dependencies that are not statically imported (currently
+`panel-list`) are added explicitly to the input map so Rollup can include them
+and the import-injection transform works.
 
-Every node has a file type and a target location. The file type records what
-kind of file it is:
-
-- `JsComponent`: a component module.
-- `JsFile`: other JavaScript, including stories.
-- `CssFile`: a stylesheet.
-- `OpaqueFile`: anything else, copied without parsing.
-
-The target location decides where the file goes in `dist/`, or whether it is
-emitted at all:
-
-- `Component(name)`: into `components/<name>/`.
-- `CssGlobal`: into `styles/`.
-- `Asset`: into `assets/`.
-- `Dependency`: into `dependencies/`.
-- `Omit`: not written, because the file is inlined elsewhere.
-
-## Walking dependencies
-
-The walker in
-[`pipeline/dependency_walker.rs`](../src/pipeline/dependency_walker.rs) fills in
-the rest of the graph. Its `process_dependencies` function runs a worklist. It starts with the discovered
-entry points and a set of already-processed paths.
-
-For each file it pulls off the list, it extracts imports based on the file type.
-JavaScript files are parsed for their imports, CSS files for their `@import` and
-`url()` references, and opaque files yield nothing. See
-[transforms.md](./transforms.md) for the parsers.
-
-Each import is resolved with the path finder, then classified. The target
-location follows a few rules:
-
-- CSS imported by a component becomes `Omit`, since that CSS will be inlined into
-  the component instead of shipped separately.
-- Images such as `.svg`, `.png`, and `.jpg` become `Asset`.
-- Everything else becomes `Dependency`.
-
-New files are added to the graph and pushed onto the worklist, so the walk
-continues until it reaches every transitive dependency.
-
-The walker also collects every `.ftl` reference it sees and returns the set, so
-the Fluent stage knows which locale files to copy.
+Standalone stylesheets are globbed separately in `vite.build.js` and emitted
+directly by the CSS transform plugin's `buildStart` hook — they bypass the
+Rollup input map entirely because Vite's internal CSS pipeline would process
+them incorrectly as CSS modules.

@@ -1,74 +1,98 @@
 # Localization and icons
 
 Two Firefox features need more than a path rewrite, because the platform does
-work that a plain browser does not. Firefox loads Fluent localization for you,
-and it colors SVG icons through a proprietary CSS property. This document covers
-how the pipeline replaces both.
+work that a plain browser does not. Firefox loads Fluent localization
+automatically, and it colors SVG icons through a proprietary CSS property.
+This document covers how the pipeline replaces both.
 
 ## Localization
 
-Inside Firefox, a component declares a `.ftl` file and the platform loads it,
-then `document.l10n` translates elements tagged with `data-l10n-id`. Outside
-Firefox none of that exists. The goal is for a component to render readable
+Inside Firefox, a component declares a `.ftl` file and the platform loads it.
+`document.l10n` then translates elements tagged with `data-l10n-id`. Outside
+Firefox, none of that exists. The goal is for a component to render readable
 English with no setup, while still letting an app opt into full localization.
 
-The pipeline reaches that goal in three steps:
+### FTL injection into stories
 
-1. **Extraction** happens in [`pipeline/fluent.rs`](../src/pipeline/fluent.rs).
-   The dependency walker collects every `.ftl` reference, and `extract_ftl_files`
-   copies those files from the Firefox locale directories into
-   `dist/locales/en-US/`.
-2. **JS transforms** in [`src/transform/js.rs`](../src/transform/js.rs) adjust
-   the component itself. They remove `MozXULElement.insertFTLIfNeeded` calls,
-   since the component no longer loads its own localization. They also guard
-   `document.l10n` calls so the code does nothing when no localization is
-   configured. The component falls back to the English strings already present in
-   its markup.
-3. **Code generation** in [`pipeline/codegen.rs`](../src/pipeline/codegen.rs)
-   writes `fluent-setup.mjs` through `generate_fluent_setup`. It exports the list
-   of extracted files and an `initFluent` function. An app that wants
-   localization calls `initFluent`, which sets up `document.l10n` using the Fluent
-   libraries. If those libraries are not installed, it degrades gracefully.
+`js-transforms/stories-ftl-inject.js` handles the Storybook side. When a story
+file is transformed, it:
 
-Some Fluent messages use variables, such as a rating formatted with `NUMBER`,
-and cannot be converted automatically. For these, the `[fluent_fallbacks]` table
-in [`config.toml`](../config.toml) maps a message id to a JavaScript expression
-that the build
-injects as a `title` attribute. When a message needs arguments but has no entry,
-the build prints a warning.
+1. Derives the component name from the filename (e.g. `moz-badge.stories.mjs`
+   → `mozBadge.ftl`).
+2. Reads the matching FTL file from the Firefox locale directory
+   (`toolkit/locales/en-US/toolkit/global/`).
+3. Appends the FTL content to the story's `parameters.fluent` string, so
+   Storybook's Fluent addon picks up the right strings automatically.
+
+Duplicate lines are skipped so running the transform twice is safe.
+
+### Guarding Firefox localization APIs
+
+`js-transforms/guards.js` adjusts the component itself:
+
+- **`removeMozXulStatements`** removes `MozXULElement.insertFTLIfNeeded(...)`
+  calls entirely. Components no longer auto-load their own localization outside
+  Firefox.
+- **`guardDocumentL10n`** wraps `document.l10n.*` expression statements in `if
+  (document.l10n) { ... }`. When no localization is configured, the component
+  falls back to the English strings already present in its markup rather than
+  throwing.
 
 ## Icons
 
 Firefox colors monochrome SVG icons with `-moz-context-properties: fill`, which
 lets an icon inherit its color from surrounding CSS. No other browser supports
 this. The cross-browser replacement renders the SVG as a CSS `mask-image` and
-fills it with `background-color: currentColor`, so the icon still follows the
-text color.
+fills it with `background-color`, so the icon still follows the text color.
 
 The conversion touches three things:
 
-1. **The SVG files** are adjusted first. `transform_svg_context_fill` in
-   [`pipeline/svg.rs`](../src/pipeline/svg.rs) rewrites `fill="context-fill"` to
-   `fill="black"` and drops the matching `fill-opacity`, giving a solid shape for
-   the mask to use.
-2. **The CSS** is handled by `transform_icon_properties` in
-   [`css_transform/icon_property_transform.rs`](../src/transform/css_transform/icon_property_transform.rs).
-   It turns a `background-image` that points at an SVG into a `mask-image` with a
-   `-webkit-` prefix, converts the `fill` color to `background-color`, and removes
-   the `-moz-context-properties` declaration. This pass is string-based because
-   `-moz-context-properties` is a custom property that `lightningcss` does not
-   model. The same transform runs over inline `css` templates during the JS string
-   phase.
-3. **The markup** changes too, because `mask-image` lives on an element's
-   background rather than on an `<img>`. The JS transforms in
-   [`src/transform/js.rs`](../src/transform/js.rs) replace `<img>` with
-   `<acorn-icon>` inside `html` templates and update the CSS selectors that target
-   those images.
+### 1. SVG files
 
-`acorn-icon` is a small custom element generated by
-`generate_acorn_icon_component` in
-[`pipeline/codegen.rs`](../src/pipeline/codegen.rs), written to
-`dist/dependencies/acorn-icon.mjs`. It takes a `src` and optional `width` and
-`height`, renders the SVG through `mask-image`, and inherits its color from the
-parent, giving every extracted component one consistent way to show colorable
-icons.
+`svg-transform.js` rewrites `fill="context-fill"` to `fill="black"` and
+evaluates `@media -moz-pref()` blocks in any `<style>` sections. This gives a
+solid black shape that `mask-image` can use as its mask.
+
+These transforms are exposed as standalone exports (`applySvgContextFill`,
+`stripMozPref`, `transformSvgContent`) so that JS and CSS plugins can apply them
+when emitting SVG assets inline.
+
+### 2. CSS
+
+`css-transforms/icon-property-transform.js` is a PostCSS plugin that converts
+the `-moz-context-properties` pattern rule by rule:
+
+- `background-image: url(*.svg)` → `mask-image` + `-webkit-mask-image` (with
+  background-size/repeat/position mapped to mask-* equivalents).
+- `content: url(*.svg)` → empty content + `mask-image` approach.
+- `fill` color → `background-color` (since the icon is now a mask, not an
+  image).
+- `stroke` and `fill-opacity` → removed (not applicable to masks).
+- `-moz-context-properties` declaration → removed.
+
+This plugin runs as PostCSS rather than a syntax-tree visitor because
+`-moz-context-properties` is a custom property that PostCSS models as a plain
+declaration. The same transform also runs over `css` tagged templates in JS via
+`js-transforms/inline-css-icon-props.js`.
+
+### 3. Markup
+
+`mask-image` lives on an element's background rather than an `<img>` `src`, so
+`<img>` elements cannot carry the style directly. `js-transforms/img-to-acorn-icon.js`
+replaces `<img>` with `<acorn-icon>` inside `html` tagged templates and updates
+CSS selectors that target `img` to also target `acorn-icon`.
+
+### The `<acorn-icon>` element
+
+`virtual:acorn-icon.mjs` is a virtual module provided by `js-transform.js`. It
+is the `<acorn-icon>` custom element written to
+`dist/dependencies/acorn-icon.mjs`. It:
+
+- Accepts `src`, `width`, and `height` attributes.
+- Renders the SVG path as `mask-image: url(src)` on a `::before` pseudo-element
+  inside a Shadow DOM.
+- Inherits its color from `background-color: currentColor` on the host, so the
+  icon follows whatever color the surrounding CSS sets.
+
+Every extracted component that uses icons ends up referencing the same
+`acorn-icon.mjs`, giving one consistent cross-browser icon rendering path.
