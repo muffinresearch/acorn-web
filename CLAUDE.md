@@ -4,22 +4,18 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Acorn Web extracts Firefox's `moz-*` web components and transforms them into standalone web components usable outside Firefox. It consists of a Rust transformation tool (`mozcomp`) and a Storybook frontend for viewing extracted components.
+Acorn Web extracts Firefox's `moz-*` web components and transforms them into standalone web components usable outside Firefox. It consists of a Vite build pipeline (`src/vite-plugins/`) and a Storybook frontend for viewing the extracted components.
 
 ## Commands
 
-### Rust (transformation tool)
+### Build (transformation)
 
 ```bash
-cargo build                    # Build the tool
-cargo build --release          # Build optimized binary
-cargo test                     # Run all tests
-cargo test test_name           # Run a specific test
-cargo fmt                      # Format Rust code
-cargo clippy                   # Lint Rust code
+# Requires a local Firefox source checkout with a built objdir
+FIREFOX_ROOT=~/code/firefox npm run build
 
-# Run the transformation (requires local Firefox source checkout)
-cargo run -- /path/to/firefox ./dist ./config.toml
+# Optional: point to a specific chrome-map.json (otherwise auto-detected from obj-*/chrome-map.json)
+FIREFOX_ROOT=~/code/firefox CHROME_MAP_PATH=obj-x86_64-apple-darwin/chrome-map.json npm run build
 ```
 
 ### Storybook (component viewer)
@@ -32,50 +28,66 @@ npm run build-storybook        # Build static Storybook
 
 ## Architecture
 
-### Transformation Pipeline (`src/`)
+### Transformation Pipeline (`src/vite-plugins/`)
 
-The Rust binary reads a Firefox source tree and outputs transformed web components to `dist/`. The pipeline runs in order:
+`vite.build.js` is the entry point. It runs Vite in library mode with Rollup's `preserveModules` to mirror the Firefox source tree structure in `dist/`. The pipeline runs as Vite plugins in this order:
 
-1. **JAR Resolver** (`utils/jar_resolver.rs`) — Parses Firefox `jar.mn` files to map `chrome://` and `resource://` URLs to filesystem paths.
-2. **Path Finder** (`utils/path_finder.rs`) — Resolves import paths (chrome://, resource://, relative) to absolute filesystem paths using the JAR resolver.
-3. **Component & stylesheet discovery** (`pipeline/discovery.rs`) — Globs for `moz-*` components and global CSS using patterns from `config.toml`.
-4. **Dependency graph** (`dependency_graph.rs`) — Builds a directed graph (`petgraph`) of all files and their imports. File types: `JsComponent`, `JsFile`, `CssFile`, `OpaqueFile`. Target locations: `Component`, `CssGlobal`, `Asset`, `Dependency`, `Omit`.
-5. **Dependency extraction** (`dependencies/js.rs`, `dependencies/css.rs`) — Uses `oxc` (JS) and `lightningcss` (CSS) to parse import statements from source files.
-6. **Transformation** (`transform/`) — Rewrites imports and URLs in JS/CSS files so they work outside Firefox:
-   - `js_transform/url_transform.rs` — Rewrites import URLs
-   - `js_transform/css_inline_transform.rs` — Inlines CSS into JS components
-   - `js_transform/icon_template_import.rs` — Transforms icon template imports
-   - `js_transform/import_css_transform.rs` — Transforms CSS imports in JS
-   - `css_transform/import_replacer.rs` — Rewrites CSS `@import` paths
-   - `css_transform/url_replacer.rs` — Rewrites `url()` references in CSS
-   - `css_transform/icon_property_transform.rs` — Transforms `-moz-context-properties`/`context-fill` icon patterns to cross-browser `mask-image` approach
-7. **Code generation** (`pipeline/codegen.rs`) — Generates `fluent-setup.mjs`, `acorn-icon.mjs`, and index files.
-8. **File writer** (`pipeline/writer.rs`) — Transforms and writes all files to output directory.
-9. **Docs** (`pipeline/docs.rs`) — Converts `.stories.md` to `.stories.mdx`.
+1. **Chrome resolver** (`chrome-resolver.js`, `chrome-map-parser.js`) — Resolves `chrome://` and `resource://` URLs to filesystem paths using `chrome-map.json` from the Firefox objdir. Runs as a `pre` plugin so it intercepts imports before other plugins. `resource://gre/modules/*` XPCOM modules are marked unresolvable (external). `lit.all.mjs` is marked external (Storybook's viteFinal alias handles it).
 
-### Key Rust Patterns
+2. **SVG transform** (`svg-transform.js`) — Rewrites `fill="context-fill"` → `fill="black"` and evaluates `@media -moz-pref("pref.name")` blocks using a bracket-matching algorithm. Exposed as standalone exports (`applySvgContextFill`, `stripMozPref`, `transformSvgContent`) for use by JS and CSS plugins when emitting SVG assets.
 
-- **lightningcss** (v1.0.0-alpha.67): CSS nesting requires `ParserFlags::NESTING` (import from `stylesheet` module). When overriding `visit_rule()`, you **must** call `rule.visit_children(self)` or nested URL visiting breaks.
-- **Icon transform pipeline**: SVGs get `context-fill` → `fill="black"` rewrite. CSS `-moz-context-properties` + `background-image: url(*.svg)` becomes `mask-image` with `-webkit-` prefix. JS `<img>` in html`` templates becomes `<acorn-icon>`. This uses string-based CSS post-processing, not lightningcss visitors, because `-moz-context-properties` is a custom property.
-- **JAR resolver**: Firefox `jar.mn` files use `#ifdef`/`#ifndef` preprocessor directives (all conditions must be in the ifdef config) and can include `.inc.mn` files recursively via `#include`. Chrome registrations (`%` lines) are shared across all jar.mn files.
-- **Error handling**: Unified `Error` enum in `src/errors.rs` with module-internal error types.
+3. **CSS transform** (`css-transform.js`) — Transforms CSS files via a PostCSS pipeline:
+   - `createMozPrefPlugin` — Evaluates `@media -moz-pref()` blocks (keeps enabled branch, removes disabled)
+   - `iconPropertyPlugin` (`css-transforms/icon-property-transform.js`) — Converts `-moz-context-properties` + `background-image: url(*.svg)` to cross-browser `mask-image` with `-webkit-` prefix
+   - `createChromeUrlRewriter` (`css-transforms/chrome-url-rewriter.js`) — Rewrites `url(chrome://...)` to relative paths (standalone CSS) or base64 data URIs (CSS-in-JS / Shadow DOM)
+   - `chrome-import-inliner.js` — Handles `@import url(chrome://...)` rules: inlines recursively for CSS-in-JS, or resolves + emits as dist assets for standalone CSS
+   - Standalone stylesheets are emitted directly in `buildStart` (not via Rollup inputs) to bypass Vite's internal CSS module pipeline.
+
+4. **JS transform** (`js-transform.js`) — Orchestrates all JS transforms in sequence:
+   1. `injectStoriesFtl` — Injects component-specific FTL content into story `parameters.fluent` strings
+   2. `inlineCss` — Inlines `<link rel="stylesheet">` in html`` templates as Lit `static styles = [css\`...\`]`
+   3. `transformImgToAcornIcon` — Renames `<img>` → `<acorn-icon>` in html`` templates and updates CSS selectors
+   4. `transformIconTemplateImports` — Rewrites `src=` / `iconsrc=` chrome:// URLs in html`` templates to `import.meta.ROLLUP_FILE_URL_*` references (resolved to relative paths at bundle time)
+   5. `guardCustomElements` — Wraps `customElements.define("x", X)` in an existence check
+   6. `removeMozXulStatements` — Removes `MozXULElement.insertFTLIfNeeded(...)` calls
+   7. `guardDocumentL10n` — Wraps `document.l10n.*` calls in `if (document.l10n) { ... }`
+   8. `inlineCssIconProps` — Applies icon property transform to `-moz-context-properties` in css`` tagged templates
+   9. `rewriteRemainingChromeUrls` — Final sweep for any remaining chrome:// / resource:// URLs in string literals and CSS-in-JS
+   - Also provides a virtual `virtual:acorn-icon.mjs` module (the `<acorn-icon>` custom element with Shadow DOM styles)
+   - Panel-list import is injected for components that query it by `localName`
+   - Uses recast + @babel/parser for AST manipulation (strict mode disabled for Firefox source)
+
+5. **Codegen** (`codegen.js`) — Discovers component entry points via glob and generates a root `index.mjs` re-exporting all components in `generateBundle`.
+
+6. **Docs** (`docs.js`) — Converts `.stories.md` files to Storybook-compatible MDX: transforms fenced story blocks to JSX, rewrites HTML attributes (`class→className`, `for→htmlFor`), rewrites chrome:// URLs, and injects FTL content into Meta parameters.
+
+### Key Implementation Patterns
+
+- **Chrome URL resolution**: `chrome-map.json` (from the Firefox objdir) maps `chrome://` prefixes through alias chains and source maps to actual filesystem paths. Sorted longest-prefix-first for greedy matching.
+- **Icon transform pipeline**: SVGs get `context-fill` → `fill="black"` rewrite. CSS `-moz-context-properties` + `background-image: url(*.svg)` becomes `mask-image` with `-webkit-` prefix. JS `<img>` in html`` templates becomes `<acorn-icon>`. CSS-in-JS uses base64 data URIs because relative paths break in Shadow DOM.
+- **CSS inlining**: Position-based class lookup (walk AST to build classBody→superClassName map) is used instead of `parentPath` walk to avoid recast limitations.
+- **Asset deduplication**: Both CSS and JS plugins share a `makeDeduplicatedEmitFile` wrapper (`utils.js`) to prevent Rollup duplicate-asset warnings when the same icon is referenced from multiple components.
+- **Sentinel strategy** (img-to-acorn-icon): Expression boundaries in html`` templates are replaced with unique sentinel strings before parse5 sees the HTML, so tag matching works across expression boundaries.
 
 ### Storybook (`.storybook/`)
 
-- Reads stories from `dist/components/**/*.stories.mjs` (generated by the Rust tool)
+- Reads stories from `dist/components/**/*.stories.mjs` (generated by the build)
 - Framework: `@storybook/web-components-vite` (Storybook 9)
 - Custom addons:
   - `addon-fluent/` — Mozilla Fluent localization with pseudo-localization support
   - `addon-component-status/` — Tracks component extraction status
 
-### Configuration (`config.toml`)
-
-Specifies which Firefox files to process: JAR manifest paths, mozbuild paths, component glob patterns, global stylesheet patterns, and docs paths. All paths are relative to the Firefox source root.
-
-#### `[fluent_fallbacks]` — Manual Fluent fallback expressions
-
-Some Fluent messages use variables (e.g., `{ NUMBER($rating, ...) }`) that can't be automatically converted to JS. For these, `config.toml` has an optional `[fluent_fallbacks]` table mapping l10n-ids to JS template expressions that are injected as `title=` attributes. When the build encounters `data-l10n-args` without a matching entry in this table, it emits a warning. All other Fluent fallback patterns are handled automatically from the FTL files.
-
 ### Output (`dist/`, gitignored)
 
-The `package.json` exports components, styles, and assets from `dist/` as ES modules with `sideEffects: false`. Output directories: `components/`, `styles/`, `assets/`, `dependencies/`, `locales/`, `docs/`.
+The `package.json` exports components, styles, and assets from `dist/` as ES modules with `sideEffects: false`.
+
+```
+dist/
+  components/moz-*/       # Extracted moz-* web components
+  components/panel-list/  # Non-moz widget dependency
+  dependencies/           # Shared libraries + virtual modules (acorn-icon, lit-utils, etc.)
+  assets/icons/           # Emitted SVG icon assets
+  assets/                 # Stylesheets mirroring Firefox source tree structure
+  index.mjs               # Re-exports all components
+  docs/                   # Generated MDX documentation
+```
