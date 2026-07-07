@@ -112,7 +112,7 @@ export default function jsTransform({ firefoxRoot, chromeMapPath, mozPrefs = {} 
       }
 
       result = injectStoriesFtl(result, id, firefoxRoot);
-      result = inlineCss(result, id, resolver);
+      result = inlineCss(result, id, resolver, emitFile, mozPrefs);
       result = transformImgToAcornIcon(result);
       result = transformIconTemplateImports(result, id, resolver, emitFile, mozPrefs);
       result = guardCustomElements(result);

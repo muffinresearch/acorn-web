@@ -2,11 +2,14 @@
 // PostCSS plugin: rewrites url(chrome://...) in CSS property values.
 // CSS @import chrome:// URLs are handled separately by chrome-import-inliner.js.
 //
-// Two modes depending on whether emitFile + firefoxRoot are provided:
-//   - Standalone CSS (emitFile given): emits the SVG as a dist asset at assets/icons/{name},
-//     rewrites url() to a relative path from the CSS file's OUTPUT location.
-//   - CSS-in-JS (no emitFile): inlines SVG as a base64 data URI so it works inside
-//     Shadow DOM adoptedStyleSheets (relative paths resolve relative to the page, not component).
+// Three modes depending on which options are provided:
+//   - Standalone CSS (firefoxRoot + emitFile): emits the SVG as a dist asset, rewrites url() to
+//     a relative path from the CSS file's OUTPUT location.
+//   - CSS-in-JS (emitFile only, no firefoxRoot): emits the SVG as a dist asset and returns a
+//     __ROLLUP_FILE_URL_<referenceId>__ placeholder. css-inline.js splits on these placeholders
+//     and builds unsafeCSS(`...${import.meta.ROLLUP_FILE_URL_*}...`) — Rollup resolves those to
+//     absolute URLs at bundle time, which work correctly inside Shadow DOM.
+//   - No emitFile: falls back to base64 data URI.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -46,28 +49,29 @@ export function createChromeUrlRewriter(resolver, opts = {}) {
 
         const isSvg = resolved.toLowerCase().endsWith('.svg');
 
-        if (isSvg && emitMode) {
-          // Standalone CSS: emit the SVG as a dist asset and compute a relative path
-          // from the current CSS file's OUTPUT location to assets/icons/{basename}.
+        if (isSvg && emitFile) {
           const svgContent = transformSvgContent(fs.readFileSync(resolved, 'utf8'), mozPrefs);
           const basename = path.basename(resolved);
           const fileName = `assets/icons/${basename}`;
-          emitFile?.({ type: 'asset', fileName, source: svgContent });
+          const referenceId = emitFile({ type: 'asset', fileName, source: svgContent });
 
-          // The CSS file at {firefoxRoot}/a/b/c.css goes to dist at assets/a/b/c.css.
-          // path.relative between two source-tree paths equals path.relative between
-          // their dist counterparts when both are under the same firefoxRoot prefix
-          // (the prefix cancels). So we compute the relative path between source dirs
-          // — but icons are emitted flat to assets/icons/, not mirroring the source.
-          // We need the depth from assets/ root to the CSS output dir to get the right ../../../.
-          const cssRelFromFirefox = path.relative(firefoxRoot, fileId);
-          const cssOutputDir = `assets/${path.dirname(cssRelFromFirefox)}`;
-          const relToSvg = './' + path.relative(cssOutputDir, fileName).replace(/\\/g, '/');
-          return relToSvg + suffix;
+          if (firefoxRoot) {
+            // Standalone CSS: compute a relative path from the CSS file's OUTPUT location
+            // to assets/icons/{basename}. The CSS file at {firefoxRoot}/a/b/c.css goes to
+            // dist at assets/a/b/c.css; icons are emitted flat to assets/icons/.
+            const cssRelFromFirefox = path.relative(firefoxRoot, fileId);
+            const cssOutputDir = `assets/${path.dirname(cssRelFromFirefox)}`;
+            const relToSvg = './' + path.relative(cssOutputDir, fileName).replace(/\\/g, '/');
+            return relToSvg + suffix;
+          } else {
+            // CSS-in-JS: return a placeholder that css-inline.js replaces with
+            // import.meta.ROLLUP_FILE_URL_* inside an unsafeCSS() template literal.
+            return `__ROLLUP_FILE_URL_${referenceId}__${suffix}`;
+          }
         }
 
-        if (isSvg && !emitMode) {
-          // CSS-in-JS: inline as base64 data URI (relative paths break inside Shadow DOM)
+        if (isSvg && !emitFile) {
+          // Fallback: no Rollup context available, inline as base64.
           const svgContent = transformSvgContent(fs.readFileSync(resolved, 'utf8'), mozPrefs);
           const b64 = Buffer.from(svgContent).toString('base64');
           return `data:image/svg+xml;base64,${b64}${suffix}`;

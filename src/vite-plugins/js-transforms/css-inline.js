@@ -21,9 +21,11 @@ import { inlineChromeAtImports } from '../css-transforms/chrome-import-inliner.j
  * @param {string} code
  * @param {string} id - absolute path of the JS file being transformed
  * @param {import('../chrome-map-parser.js').ChromeMapResolver} resolver
+ * @param {((opts: { type: string, fileName: string, source: string }) => string) | undefined} emitFile
+ * @param {Record<string, boolean>} [mozPrefs]
  * @returns {string}
  */
-export function inlineCss(code, id, resolver) {
+export function inlineCss(code, id, resolver, emitFile, mozPrefs = {}) {
   if (!code.includes('<link') || !code.includes('stylesheet')) return code;
 
   const ast = recast.parse(code, { parser });
@@ -101,7 +103,7 @@ export function inlineCss(code, id, resolver) {
             const cssPath = resolveCssPath(hrefMatch[1], id, resolver);
             if (cssPath) {
               const rawCss = fs.readFileSync(cssPath, 'utf8');
-              cssBlocksForTemplate.push(transformCss(rawCss, cssPath, resolver).trim());
+              cssBlocksForTemplate.push(transformCss(rawCss, cssPath, resolver, emitFile, mozPrefs).trim());
             }
           }
 
@@ -145,9 +147,12 @@ export function inlineCss(code, id, resolver) {
     }
   }
 
-  // Ensure `css` is imported from lit.all.mjs if we injected css`` expressions
   if (classCssMap.size > 0) {
-    ensureCssImport(ast);
+    ensureLitImport(ast, 'css');
+    const needsUnsafeCss = [...classCssMap.values()].some(
+      ({ cssBlocks }) => cssBlocks.some(b => b.includes('__ROLLUP_FILE_URL_'))
+    );
+    if (needsUnsafeCss) ensureLitImport(ast, 'unsafeCSS');
   }
 
   return changed ? recast.print(ast).code : code;
@@ -158,11 +163,13 @@ export function inlineCss(code, id, resolver) {
  * @param {string} css
  * @param {string} cssPath
  * @param {import('../chrome-map-parser.js').ChromeMapResolver} resolver
+ * @param {((opts: { type: string, fileName: string, source: string }) => string) | undefined} emitFile
+ * @param {Record<string, boolean>} [mozPrefs]
  * @returns {string}
  */
-function transformCss(css, cssPath, resolver) {
+function transformCss(css, cssPath, resolver, emitFile, mozPrefs = {}) {
   const { code: inlined } = inlineChromeAtImports(css, cssPath, resolver);
-  const processor = postcss([iconPropertyPlugin, createChromeUrlRewriter(resolver)]);
+  const processor = postcss([iconPropertyPlugin, createChromeUrlRewriter(resolver, { emitFile, mozPrefs })]);
   return processor.process(inlined, { from: cssPath }).css;
 }
 
@@ -179,57 +186,84 @@ function resolveCssPath(href, fileId, resolver) {
 }
 
 /**
- * Ensures `css` is imported from lit.all.mjs (or wherever LitElement comes from).
- * If a lit.all.mjs import exists without `css`, adds it. If none exists, adds a new import.
+ * Ensures a named export is imported from lit.all.mjs. Adds to an existing lit import
+ * if found, otherwise inserts a new import declaration.
  * @param {object} ast
+ * @param {string} name
  */
-function ensureCssImport(ast) {
+function ensureLitImport(ast, name) {
   const body = ast.program.body;
-  // Find an existing import from lit.all.mjs
   for (const node of body) {
     if (node.type !== 'ImportDeclaration') continue;
     const src = node.source.value;
     if (!src.includes('lit.all') && !src.includes('lit-all')) continue;
-    // Check if css is already imported
-    const hasCss = node.specifiers.some(
-      (s) => s.type === 'ImportSpecifier' && s.imported?.name === 'css'
+    const already = node.specifiers.some(
+      (s) => s.type === 'ImportSpecifier' && s.imported?.name === name
     );
-    if (!hasCss) {
-      node.specifiers.push(
-        t.importSpecifier(t.identifier('css'), t.identifier('css'))
-      );
+    if (!already) {
+      node.specifiers.push(t.importSpecifier(t.identifier(name), t.identifier(name)));
     }
     return;
   }
-  // No lit.all.mjs import found — insert a new one at the top
-  const newImport = t.importDeclaration(
-    [t.importSpecifier(t.identifier('css'), t.identifier('css'))],
+  body.unshift(t.importDeclaration(
+    [t.importSpecifier(t.identifier(name), t.identifier(name))],
     t.stringLiteral('lit.all.mjs')
-  );
-  body.unshift(newImport);
+  ));
+}
+
+/** Escapes characters special in JS template literal raw values. */
+function escapeForTemplateLiteral(str) {
+  return str
+    .replace(/\\/g, '\\\\')
+    .replace(/`/g, '\\`')
+    .replace(/\$\{/g, '\\${');
 }
 
 /**
- * Builds: static styles = [...(SuperClass.styles ?? []), css`...`]
+ * Builds: static styles = [...(SuperClass.styles ?? []), <cssExpr>]
+ *
+ * If cssContent contains __ROLLUP_FILE_URL_<id>__ placeholders (from SVG assets emitted
+ * by chrome-url-rewriter in CSS-in-JS mode), generates:
+ *   unsafeCSS(`...${import.meta.ROLLUP_FILE_URL_<id>}...`)
+ * Rollup replaces those at bundle time with absolute URLs derived from import.meta.url,
+ * which resolve correctly inside Shadow DOM regardless of hosting context.
+ *
+ * Otherwise generates the simpler css`...` form.
+ *
  * @param {string} cssContent
  * @param {string | null} superClass
  */
 function buildStylesProp(cssContent, superClass) {
-  // Escape characters that are special in JS template literals.
-  // @babel/types validates `raw` by parsing it as a template string — backticks
-  // in CSS comments would otherwise terminate parsing early ("Invalid raw").
-  const raw = cssContent
-    .replace(/\\/g, '\\\\')
-    .replace(/`/g, '\\`')
-    .replace(/\$\{/g, '\\${');
+  const PLACEHOLDER_RE = /__ROLLUP_FILE_URL_(\w+)__/g;
+  const parts = cssContent.split(PLACEHOLDER_RE);
 
-  const cssTagged = t.taggedTemplateExpression(
-    t.identifier('css'),
-    t.templateLiteral(
-      [t.templateElement({ raw }, true)],
-      []
-    )
-  );
+  let cssExpr;
+  if (parts.length === 1) {
+    // No asset placeholders — plain css`` tagged template.
+    cssExpr = t.taggedTemplateExpression(
+      t.identifier('css'),
+      t.templateLiteral([t.templateElement({ raw: escapeForTemplateLiteral(cssContent) }, true)], [])
+    );
+  } else {
+    // Has asset placeholders — unsafeCSS(`...${import.meta.ROLLUP_FILE_URL_*}...`).
+    // Even indices are text segments, odd indices are Rollup referenceIds.
+    const quasis = [];
+    const expressions = [];
+    for (let i = 0; i < parts.length; i++) {
+      if (i % 2 === 0) {
+        quasis.push(t.templateElement({ raw: escapeForTemplateLiteral(parts[i]) }, i === parts.length - 1));
+      } else {
+        expressions.push(t.memberExpression(
+          t.metaProperty(t.identifier('import'), t.identifier('meta')),
+          t.identifier('ROLLUP_FILE_URL_' + parts[i])
+        ));
+      }
+    }
+    cssExpr = t.callExpression(
+      t.identifier('unsafeCSS'),
+      [t.templateLiteral(quasis, expressions)]
+    );
+  }
 
   const elements = superClass
     ? [
@@ -242,9 +276,9 @@ function buildStylesProp(cssContent, superClass) {
             )
           )
         ),
-        cssTagged,
+        cssExpr,
       ]
-    : [cssTagged];
+    : [cssExpr];
 
   // classProperty(key, value, typeAnnotation, decorators, computed, static)
   return t.classProperty(
