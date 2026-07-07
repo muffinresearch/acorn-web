@@ -15,6 +15,7 @@ import postcss from 'postcss';
 import { parser } from './parser.js';
 import iconPropertyPlugin from '../css-transforms/icon-property-transform.js';
 import { createChromeUrlRewriter } from '../css-transforms/chrome-url-rewriter.js';
+import { createMozPrefPlugin } from '../css-transforms/moz-pref-plugin.js';
 import { inlineChromeAtImports } from '../css-transforms/chrome-import-inliner.js';
 
 /**
@@ -169,7 +170,7 @@ export function inlineCss(code, id, resolver, emitFile, mozPrefs = {}) {
  */
 function transformCss(css, cssPath, resolver, emitFile, mozPrefs = {}) {
   const { code: inlined } = inlineChromeAtImports(css, cssPath, resolver);
-  const processor = postcss([iconPropertyPlugin, createChromeUrlRewriter(resolver, { emitFile, mozPrefs })]);
+  const processor = postcss([createMozPrefPlugin(mozPrefs), iconPropertyPlugin, createChromeUrlRewriter(resolver, { emitFile, mozPrefs })]);
   return processor.process(inlined, { from: cssPath }).css;
 }
 

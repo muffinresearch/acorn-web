@@ -18,31 +18,7 @@ import iconPropertyPlugin from './css-transforms/icon-property-transform.js';
 import { createChromeUrlRewriter } from './css-transforms/chrome-url-rewriter.js';
 import { emitAndRewriteChromeAtImports } from './css-transforms/chrome-import-inliner.js';
 import { makeDeduplicatedEmitFile } from './utils.js';
-
-/**
- * PostCSS plugin that evaluates @media -moz-pref("prefname") { ... } blocks.
- * Enabled prefs have their block contents kept (wrapper removed); disabled/absent prefs
- * have the entire block removed. Mirrors how Firefox evaluates these at runtime.
- * @param {Record<string, boolean>} mozPrefs
- * @returns {import('postcss').Plugin}
- */
-function createMozPrefPlugin(mozPrefs) {
-  return {
-    postcssPlugin: 'moz-pref-strip',
-    AtRule: {
-      media(atRule) {
-        const match = atRule.params.match(/-moz-pref\("([^"]+)"\)/);
-        if (!match) return;
-        const enabled = mozPrefs[match[1]] ?? false;
-        if (enabled) {
-          atRule.replaceWith(...atRule.nodes);
-        } else {
-          atRule.remove();
-        }
-      },
-    },
-  };
-}
+import { createMozPrefPlugin } from './css-transforms/moz-pref-plugin.js';
 
 /**
  * @param {{ firefoxRoot: string, chromeMapPath: string, stylesheets?: string[], mozPrefs?: Record<string, boolean> }} options
