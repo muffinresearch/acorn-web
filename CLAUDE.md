@@ -2,6 +2,17 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Documentation
+
+When making changes to the pipeline or plugins, update `docs/` to match. The docs are split by topic:
+
+- `docs/pipeline.md` — plugin order, inputs, output layout
+- `docs/resolution.md` — chrome URL resolution, component discovery
+- `docs/transforms.md` — JS and CSS transform details
+- `docs/localization-and-icons.md` — Fluent and icon handling
+
+Update whichever sections are affected. Keep file paths and behaviour descriptions accurate — stale docs are worse than no docs.
+
 ## Project Overview
 
 Acorn Web extracts Firefox's `moz-*` web components and transforms them into standalone web components usable outside Firefox. It consists of a Vite build pipeline (`src/vite-plugins/`) and a Storybook frontend for viewing the extracted components.
