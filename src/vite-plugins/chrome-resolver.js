@@ -21,7 +21,7 @@ export default function chromeResolver({ firefoxRoot, chromeMapPath }) {
 
     /**
      * @param {string} id
-     * @returns {string | false | null}
+     * @returns {string | false | null | { id: string, external: boolean }}
      */
     resolveId(id, importer) {
       // vendor/lit.all.mjs is the Firefox-bundled Lit — map to external 'lit.all.mjs'

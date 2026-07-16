@@ -4,11 +4,13 @@
 // Port of src/transform/js.rs transform_img_to_acorn_icon.
 
 import recast from 'recast';
-import * as t from '@babel/types';
 import { parseFragment } from 'parse5';
 import postcss from 'postcss';
 import { parser } from './parser.js';
 import { walkParse5 } from '../utils.js';
+
+// recast's traversal API expects ast-types nodes; b constructs new nodes in that shape.
+const { builders: b } = recast.types;
 
 export const ACORN_ICON_VIRTUAL = 'virtual:acorn-icon';
 
@@ -62,7 +64,7 @@ export function transformImgToAcornIcon(code) {
     },
   });
 
-  const importNode = t.importDeclaration([], t.stringLiteral(ACORN_ICON_VIRTUAL));
+  const importNode = b.importDeclaration([], b.stringLiteral(ACORN_ICON_VIRTUAL));
   if (lastImportPath) {
     lastImportPath.insertAfter(importNode);
   } else {

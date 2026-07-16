@@ -29,7 +29,7 @@ export function createChromeMapResolver(firefoxRoot, chromeMapPath) {
   const prefixMap = Object.entries(raw[0])
     .flatMap(([prefix, bundles]) => {
       const bundle = Array.isArray(bundles) ? bundles[0] : bundles;
-      return bundle ? [[prefix, bundle]] : [];
+      return bundle ? [/** @type {[string, string]} */ ([prefix, bundle])] : [];
     })
     .sort((a, b) => b[0].length - a[0].length);
 

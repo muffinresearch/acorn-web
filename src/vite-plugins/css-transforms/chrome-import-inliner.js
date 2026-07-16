@@ -13,8 +13,8 @@ import path from 'node:path';
 import postcss from 'postcss';
 
 /**
- * Inline mode: recursively reads and inlines chrome:// @import content.
- * Used when CSS is being embedded in a JS `css` tagged template (Shadow DOM can't @import).
+ * Inline mode: recursively reads and inlines chrome:// `@import` content.
+ * Used when CSS is being embedded in a JS `css` tagged template (Shadow DOM can't `@import`).
  *
  * @param {string} css
  * @param {string} fromPath
@@ -56,8 +56,8 @@ export function inlineChromeAtImports(css, fromPath, resolver, seen = new Set([f
 }
 
 /**
- * Emit mode: resolves chrome:// @imports, applies transforms, emits the referenced CSS file
- * as a dist asset, and rewrites the @import URL to a relative path.
+ * Emit mode: resolves chrome:// `@import`s, applies transforms, emits the referenced CSS file
+ * as a dist asset, and rewrites the `@import` URL to a relative path.
  * Used for standalone CSS files (global stylesheets), matching Rust's dependency-graph behaviour.
  *
  * @param {string} css
@@ -107,7 +107,7 @@ export function emitAndRewriteChromeAtImports(css, fromPath, firefoxRoot, resolv
 }
 
 /**
- * Extracts the URL string from @import params.
+ * Extracts the URL string from `@import` params.
  * Handles: url("..."), url('...'), url(...), "...", '...'
  * @param {string} params
  * @returns {string | null}

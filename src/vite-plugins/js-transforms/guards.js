@@ -3,8 +3,10 @@
 // Port of src/transform/js_transform/ guard and removal transforms.
 
 import recast from 'recast';
-import * as t from '@babel/types';
 import { parser } from './parser.js';
+
+// recast's traversal API expects ast-types nodes; b constructs new nodes in that shape.
+const { builders: b } = recast.types;
 
 /**
  * Wraps customElements.define("x", X) → if (!customElements.get("x")) { customElements.define("x", X); }
@@ -31,14 +33,14 @@ export function guardCustomElements(code) {
       const nameArg = expression.arguments[0];
       if (!nameArg || nameArg.type !== 'StringLiteral') return this.traverse(path);
 
-      const guard = t.ifStatement(
-        t.unaryExpression('!',
-          t.callExpression(
-            t.memberExpression(t.identifier('customElements'), t.identifier('get')),
-            [t.stringLiteral(nameArg.value)]
+      const guard = b.ifStatement(
+        b.unaryExpression('!',
+          b.callExpression(
+            b.memberExpression(b.identifier('customElements'), b.identifier('get')),
+            [b.stringLiteral(nameArg.value)]
           )
         ),
-        t.blockStatement([path.node])
+        b.blockStatement([path.node])
       );
       path.replace(guard);
       changed = true;
@@ -77,7 +79,7 @@ export function removeMozXulStatements(code) {
  * Matches both:
  *   MozXULElement.insertFTLIfNeeded(...)
  *   window.MozXULElement?.insertFTLIfNeeded(...)  (optional call / member)
- * @param {import('@babel/types').Expression} expr
+ * @param {import('ast-types/gen/kinds').ExpressionKind} expr
  */
 function isMozXulInsertFTL(expr) {
   if (expr.type !== 'CallExpression' && expr.type !== 'OptionalCallExpression') return false;
@@ -114,9 +116,9 @@ export function guardDocumentL10n(code) {
       const { expression } = path.node;
       if (!isDocumentL10nCall(expression)) return this.traverse(path);
 
-      const guard = t.ifStatement(
-        t.memberExpression(t.identifier('document'), t.identifier('l10n')),
-        t.blockStatement([path.node])
+      const guard = b.ifStatement(
+        b.memberExpression(b.identifier('document'), b.identifier('l10n')),
+        b.blockStatement([path.node])
       );
       path.replace(guard);
       changed = true;
@@ -127,7 +129,7 @@ export function guardDocumentL10n(code) {
   return changed ? recast.print(ast).code : code;
 }
 
-/** @param {import('@babel/types').Expression} node */
+/** @param {import('ast-types/gen/kinds').ExpressionKind} node */
 function isDocumentL10nCall(node) {
   if (node.type !== 'CallExpression') return false;
   const { callee } = node;

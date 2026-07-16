@@ -65,7 +65,7 @@ if (!customElements.get("acorn-icon")) {
 `.trim();
 
 /**
- * @param {{ firefoxRoot: string, chromeMapPath: string }} options
+ * @param {{ firefoxRoot: string, chromeMapPath: string, mozPrefs?: Record<string, boolean> }} options
  * @returns {import('vite').Plugin}
  */
 export default function jsTransform({ firefoxRoot, chromeMapPath, mozPrefs = {} }) {

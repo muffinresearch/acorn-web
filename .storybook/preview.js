@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { addons } from "storybook/preview-api";
 import { insertFTLIfNeeded, connectFluent } from "./fluent-utils.mjs";
 import {

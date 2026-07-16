@@ -11,7 +11,6 @@ export const parser = {
       allowReturnOutsideFunction: true,
       startLine: 1,
       tokens: true,
-      plugins: ['classProperties', 'classStaticBlock'],
     });
   },
 };

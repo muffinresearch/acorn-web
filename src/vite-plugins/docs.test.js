@@ -5,6 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { replaceStoryBlocks, titleForComponentReadme, titleForGlobalDoc, transformStoriesMd } from './docs.js';
+import { makeResolverStub } from './test-helpers.js';
 
 describe('titleForGlobalDoc', () => {
   it('converts a global doc filename into a Storybook title', () => {
@@ -52,10 +53,9 @@ More text.
 
 describe('transformStoriesMd', () => {
   it('replaces chrome:// icon URLs using the resolver', () => {
-    const resolver = {
-      resolveUrl: (url) =>
-        url === 'chrome://global/skin/icons/more.svg' ? '/fake/firefox/toolkit/skin/icons/more.svg' : null,
-    };
+    const resolver = makeResolverStub({
+      'chrome://global/skin/icons/more.svg': '/fake/firefox/toolkit/skin/icons/more.svg',
+    });
     const content = `<moz-button iconsrc="chrome://global/skin/icons/more.svg"></moz-button>`;
     const result = transformStoriesMd(content, 'Test/Page', resolver, '');
     expect(result).toContain('iconsrc="/assets/icons/more.svg"');

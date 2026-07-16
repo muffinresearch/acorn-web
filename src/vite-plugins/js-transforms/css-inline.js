@@ -5,18 +5,20 @@
 // Uses recast + @babel/parser to traverse the AST.
 // Uses a regex to remove link tags cleanly (parse5 would close any half-open element
 // at an expression boundary and corrupt the template quasi string).
-// Uses @babel/types to build the static styles ClassProperty node without string escaping.
+// Builds the static styles ClassProperty node without string escaping.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import recast from 'recast';
-import * as t from '@babel/types';
 import postcss from 'postcss';
 import { parser } from './parser.js';
 import iconPropertyPlugin from '../css-transforms/icon-property-transform.js';
 import { createChromeUrlRewriter } from '../css-transforms/chrome-url-rewriter.js';
 import { createMozPrefPlugin } from '../css-transforms/moz-pref-plugin.js';
 import { inlineChromeAtImports } from '../css-transforms/chrome-import-inliner.js';
+
+// recast's traversal API expects ast-types nodes; b constructs new nodes in that shape.
+const { builders: b } = recast.types;
 
 /**
  * @param {string} code
@@ -33,9 +35,9 @@ export function inlineCss(code, id, resolver, emitFile, mozPrefs = {}) {
   let changed = false;
 
   // Build a position-indexed map of ClassBody → superClassName by walking the AST
-  // top-down. This avoids relying on recast's parentPath chain (which can be unreliable
-  // for deeply nested nodes when ast-types and @babel/parser node shapes differ).
-  /** @type {Array<{ classBody: object, superClassName: string | null }>} */
+  // top-down. This avoids relying on recast's parentPath chain, which can be unreliable
+  // for deeply nested nodes.
+  /** @type {Array<{ classBody: import('ast-types').namedTypes.ClassBody, superClassName: string | null }>} */
   const classEntries = [];
   (function collectClasses(node) {
     if (!node || typeof node !== 'object') return;
@@ -54,14 +56,18 @@ export function inlineCss(code, id, resolver, emitFile, mozPrefs = {}) {
     }
   }(ast.program));
 
-  /** @param {object} templateNode - the TaggedTemplateExpression node */
+  /** @param {import('ast-types').namedTypes.TaggedTemplateExpression} templateNode */
   function findEnclosingClassBody(templateNode) {
+    // @ts-expect-error start/end are character offsets @babel/parser adds to every node;
+    // ast-types' public Node type only declares line/column positions via `.loc`.
     const pos = templateNode.start;
     // Find the innermost class whose body contains this position
     let best = null;
     for (const entry of classEntries) {
       const cb = entry.classBody;
+      // @ts-expect-error see note above
       if (cb.start <= pos && pos <= cb.end) {
+        // @ts-expect-error see note above
         if (!best || (cb.end - cb.start) < (best.classBody.end - best.classBody.start)) {
           best = entry;
         }
@@ -71,7 +77,7 @@ export function inlineCss(code, id, resolver, emitFile, mozPrefs = {}) {
   }
 
   // Track CSS blocks per ClassBody node so we can add static styles once per class.
-  /** @type {Map<object, { cssBlocks: string[], superClassName: string | null }>} */
+  /** @type {Map<import('ast-types').namedTypes.ClassBody, { cssBlocks: string[], superClassName: string | null }>} */
   const classCssMap = new Map();
 
   recast.visit(ast, {
@@ -140,7 +146,7 @@ export function inlineCss(code, id, resolver, emitFile, mozPrefs = {}) {
   // Inject static styles into each class that had CSS inlined
   for (const [classBody, { cssBlocks, superClassName }] of classCssMap) {
     const alreadyHasStyles = classBody.body.some(
-      (el) => el.type === 'ClassProperty' && el.static && el.key?.name === 'styles'
+      (el) => el.type === 'ClassProperty' && el.static && el.key.type === 'Identifier' && el.key.name === 'styles'
     );
     if (!alreadyHasStyles) {
       classBody.body.push(buildStylesProp(cssBlocks.join('\n\n'), superClassName));
@@ -151,7 +157,7 @@ export function inlineCss(code, id, resolver, emitFile, mozPrefs = {}) {
   if (classCssMap.size > 0) {
     ensureLitImport(ast, 'css');
     const needsUnsafeCss = [...classCssMap.values()].some(
-      ({ cssBlocks }) => cssBlocks.some(b => b.includes('__ROLLUP_FILE_URL_'))
+      ({ cssBlocks }) => cssBlocks.some(block => block.includes('__ROLLUP_FILE_URL_'))
     );
     if (needsUnsafeCss) ensureLitImport(ast, 'unsafeCSS');
   }
@@ -189,7 +195,7 @@ function resolveCssPath(href, fileId, resolver) {
 /**
  * Ensures a named export is imported from lit.all.mjs. Adds to an existing lit import
  * if found, otherwise inserts a new import declaration.
- * @param {object} ast
+ * @param {import('ast-types').namedTypes.File} ast
  * @param {string} name
  */
 function ensureLitImport(ast, name) {
@@ -197,18 +203,19 @@ function ensureLitImport(ast, name) {
   for (const node of body) {
     if (node.type !== 'ImportDeclaration') continue;
     const src = node.source.value;
+    if (typeof src !== 'string') continue;
     if (!src.includes('lit.all') && !src.includes('lit-all')) continue;
     const already = node.specifiers.some(
       (s) => s.type === 'ImportSpecifier' && s.imported?.name === name
     );
     if (!already) {
-      node.specifiers.push(t.importSpecifier(t.identifier(name), t.identifier(name)));
+      node.specifiers.push(b.importSpecifier(b.identifier(name), b.identifier(name)));
     }
     return;
   }
-  body.unshift(t.importDeclaration(
-    [t.importSpecifier(t.identifier(name), t.identifier(name))],
-    t.stringLiteral('lit.all.mjs')
+  body.unshift(b.importDeclaration(
+    [b.importSpecifier(b.identifier(name), b.identifier(name))],
+    b.stringLiteral('lit.all.mjs')
   ));
 }
 
@@ -241,9 +248,10 @@ function buildStylesProp(cssContent, superClass) {
   let cssExpr;
   if (parts.length === 1) {
     // No asset placeholders — plain css`` tagged template.
-    cssExpr = t.taggedTemplateExpression(
-      t.identifier('css'),
-      t.templateLiteral([t.templateElement({ raw: escapeForTemplateLiteral(cssContent) }, true)], [])
+    const raw = escapeForTemplateLiteral(cssContent);
+    cssExpr = b.taggedTemplateExpression(
+      b.identifier('css'),
+      b.templateLiteral([b.templateElement({ raw, cooked: raw }, true)], [])
     );
   } else {
     // Has asset placeholders — unsafeCSS(`...${import.meta.ROLLUP_FILE_URL_*}...`).
@@ -252,28 +260,29 @@ function buildStylesProp(cssContent, superClass) {
     const expressions = [];
     for (let i = 0; i < parts.length; i++) {
       if (i % 2 === 0) {
-        quasis.push(t.templateElement({ raw: escapeForTemplateLiteral(parts[i]) }, i === parts.length - 1));
+        const raw = escapeForTemplateLiteral(parts[i]);
+        quasis.push(b.templateElement({ raw, cooked: raw }, i === parts.length - 1));
       } else {
-        expressions.push(t.memberExpression(
-          t.metaProperty(t.identifier('import'), t.identifier('meta')),
-          t.identifier('ROLLUP_FILE_URL_' + parts[i])
+        expressions.push(b.memberExpression(
+          b.metaProperty(b.identifier('import'), b.identifier('meta')),
+          b.identifier('ROLLUP_FILE_URL_' + parts[i])
         ));
       }
     }
-    cssExpr = t.callExpression(
-      t.identifier('unsafeCSS'),
-      [t.templateLiteral(quasis, expressions)]
+    cssExpr = b.callExpression(
+      b.identifier('unsafeCSS'),
+      [b.templateLiteral(quasis, expressions)]
     );
   }
 
   const elements = superClass
     ? [
-        t.spreadElement(
-          t.parenthesizedExpression(
-            t.logicalExpression(
+        b.spreadElement(
+          b.parenthesizedExpression(
+            b.logicalExpression(
               '??',
-              t.memberExpression(t.identifier(superClass), t.identifier('styles')),
-              t.arrayExpression([])
+              b.memberExpression(b.identifier(superClass), b.identifier('styles')),
+              b.arrayExpression([])
             )
           )
         ),
@@ -281,13 +290,11 @@ function buildStylesProp(cssContent, superClass) {
       ]
     : [cssExpr];
 
-  // classProperty(key, value, typeAnnotation, decorators, computed, static)
-  return t.classProperty(
-    t.identifier('styles'),
-    t.arrayExpression(elements),
+  // classProperty(key, value, typeAnnotation, static)
+  return b.classProperty(
+    b.identifier('styles'),
+    b.arrayExpression(elements),
     null,
-    null,
-    false,
     true
   );
 }

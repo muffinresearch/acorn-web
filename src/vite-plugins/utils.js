@@ -18,11 +18,14 @@ export function makeDeduplicatedEmitFile(rawEmitFile, cache) {
 }
 
 /**
- * Depth-first walk over a parse5 node tree.
- * @param {import('parse5').DefaultTreeAdapterMap['parentNode']} node
- * @returns {Generator<import('parse5').DefaultTreeAdapterMap['parentNode']>}
+ * Depth-first walk over a parse5 node tree. Visits every descendant, including leaf
+ * nodes (text/comment) that have no childNodes of their own.
+ * @param {import('parse5').DefaultTreeAdapterMap['node']} node
+ * @returns {Generator<import('parse5').DefaultTreeAdapterMap['node']>}
  */
 export function* walkParse5(node) {
   yield node;
+  // @ts-expect-error not every node in the union has childNodes (text/comment don't) —
+  // ?? [] already handles that at runtime.
   for (const child of node.childNodes ?? []) yield* walkParse5(child);
 }

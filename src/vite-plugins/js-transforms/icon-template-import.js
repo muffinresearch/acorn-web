@@ -6,11 +6,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import recast from 'recast';
-import * as t from '@babel/types';
 import { parseFragment } from 'parse5';
 import { parser } from './parser.js';
 import { transformSvgContent } from '../svg-transform.js';
 import { walkParse5 } from '../utils.js';
+
+// recast's traversal API expects ast-types nodes; b constructs new nodes in that shape.
+const { builders: b } = recast.types;
 
 const ASSET_ATTRS = new Set(['src', 'iconsrc']);
 
@@ -58,7 +60,7 @@ export function transformIconTemplateImports(code, id, resolver, emitFile, mozPr
         elem.tail = false;
 
         quasi.quasis.splice(quasiIndex + 1, 0,
-          t.templateElement({ raw: after, cooked: after }, isTail)
+          b.templateElement({ raw: after, cooked: after }, isTail)
         );
         quasi.expressions.splice(quasiIndex, 0, buildAssetExpression(absPath, emitFile, mozPrefs));
 
@@ -89,13 +91,17 @@ function findFirstChromeAssetAttr(raw, fileId, resolver) {
   const frag = parseFragment(WRAP + raw + '</div>', { sourceCodeLocationInfo: true });
 
   for (const node of walkParse5(frag)) {
+    // @ts-expect-error not every parse5 node has .attrs (only Element/Template do) —
+    // the falsy check below already handles that at runtime.
     if (!node.attrs) continue;
+    // @ts-expect-error see note above
     for (const attr of node.attrs) {
       if (!ASSET_ATTRS.has(attr.name) || !resolver.isInternalUrl(attr.value)) continue;
 
       const absPath = resolver.resolveUrl(attr.value);
       if (!absPath) continue;
 
+      // @ts-expect-error sourceCodeLocation's .attrs is only present for element locations
       const loc = node.sourceCodeLocation?.attrs?.[attr.name];
       if (!loc) continue;
 
@@ -131,9 +137,9 @@ function buildAssetExpression(absPath, emitFile, mozPrefs = {}) {
   });
 
   // import.meta.ROLLUP_FILE_URL_<referenceId>
-  return t.memberExpression(
-    t.metaProperty(t.identifier('import'), t.identifier('meta')),
-    t.identifier('ROLLUP_FILE_URL_' + referenceId)
+  return b.memberExpression(
+    b.metaProperty(b.identifier('import'), b.identifier('meta')),
+    b.identifier('ROLLUP_FILE_URL_' + referenceId)
   );
 }
 
