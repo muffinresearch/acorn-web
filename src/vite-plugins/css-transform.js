@@ -39,7 +39,7 @@ export default function cssTransform({ firefoxRoot, chromeMapPath, stylesheets =
       resolver = createChromeMapResolver(firefoxRoot, chromeMapPath);
       emittedAssets.clear();
 
-      if (stylesheets.length === 0) return;
+      if (stylesheets.length === 0) {return;}
 
       // Process and emit each standalone stylesheet directly as an asset.
       // We do this in buildStart rather than treating CSS files as Rollup input modules
@@ -72,8 +72,8 @@ export default function cssTransform({ firefoxRoot, chromeMapPath, stylesheets =
     },
 
     transform(code, id) {
-      if (!id.match(/\.css(\?|$)/)) return null;
-      if (!resolver) return null;
+      if (!id.match(/\.css(\?|$)/)) {return null;}
+      if (!resolver) {return null;}
 
       // Build a per-transform emitFile wrapper that deduplicates by fileName.
       const emitFile = makeDeduplicatedEmitFile(this.emitFile.bind(this), emittedAssets);

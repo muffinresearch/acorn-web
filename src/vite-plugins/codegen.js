@@ -5,7 +5,6 @@
 // The plugin's generateBundle hook emits a root index.mjs re-exporting all entries.
 
 import path from 'node:path';
-import fs from 'node:fs';
 import { glob } from 'glob';
 
 /**
@@ -58,7 +57,7 @@ function globBase(pattern) {
  * @param {{ componentGlobs: string[], firefoxRoot: string }} opts
  * @returns {import('vite').Plugin}
  */
-export default function codegen({ componentGlobs: _componentGlobs, firefoxRoot }) {
+export default function codegen({ componentGlobs: _componentGlobs, firefoxRoot: _firefoxRoot }) {
   return {
     name: 'firefox-codegen',
 

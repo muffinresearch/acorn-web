@@ -29,7 +29,7 @@ const { builders: b } = recast.types;
  * @returns {string}
  */
 export function inlineCss(code, id, resolver, emitFile, mozPrefs = {}) {
-  if (!code.includes('<link') || !code.includes('stylesheet')) return code;
+  if (!code.includes('<link') || !code.includes('stylesheet')) {return code;}
 
   const ast = recast.parse(code, { parser });
   let changed = false;
@@ -40,16 +40,16 @@ export function inlineCss(code, id, resolver, emitFile, mozPrefs = {}) {
   /** @type {Array<{ classBody: import('ast-types').namedTypes.ClassBody, superClassName: string | null }>} */
   const classEntries = [];
   (function collectClasses(node) {
-    if (!node || typeof node !== 'object') return;
+    if (!node || typeof node !== 'object') {return;}
     if (node.type === 'ClassDeclaration' || node.type === 'ClassExpression') {
       const superName = node.superClass?.type === 'Identifier' ? node.superClass.name : null;
       classEntries.push({ classBody: node.body, superClassName: superName });
     }
     for (const key of Object.keys(node)) {
-      if (key === 'type' || key === 'loc' || key === 'start' || key === 'end') continue;
+      if (key === 'type' || key === 'loc' || key === 'start' || key === 'end') {continue;}
       const val = node[key];
       if (Array.isArray(val)) {
-        for (const item of val) if (item && typeof item === 'object') collectClasses(item);
+        for (const item of val) {if (item && typeof item === 'object') {collectClasses(item);}}
       } else if (val && typeof val === 'object' && val.type) {
         collectClasses(val);
       }
@@ -83,13 +83,13 @@ export function inlineCss(code, id, resolver, emitFile, mozPrefs = {}) {
   recast.visit(ast, {
     visitTaggedTemplateExpression(path) {
       const { tag, quasi } = path.node;
-      if (tag.type !== 'Identifier' || tag.name !== 'html') return this.traverse(path);
+      if (tag.type !== 'Identifier' || tag.name !== 'html') {return this.traverse(path);}
 
       const cssBlocksForTemplate = [];
 
       for (const elem of quasi.quasis) {
         const raw = elem.value.raw;
-        if (!raw.includes('<link') || !raw.includes('stylesheet')) continue;
+        if (!raw.includes('<link') || !raw.includes('stylesheet')) {continue;}
 
         // Match <link ... > tags (including multi-line). The quasi string may end
         // mid-way through a sibling element's opening tag at a Lit expression
@@ -103,7 +103,7 @@ export function inlineCss(code, id, resolver, emitFile, mozPrefs = {}) {
 
         for (const match of [...raw.matchAll(linkTagRe)]) {
           const tagStr = match[0];
-          if (!tagStr.includes('stylesheet')) continue;
+          if (!tagStr.includes('stylesheet')) {continue;}
 
           const hrefMatch = tagStr.match(/href=["']([^"']+)["']/);
           if (hrefMatch) {
@@ -159,7 +159,7 @@ export function inlineCss(code, id, resolver, emitFile, mozPrefs = {}) {
     const needsUnsafeCss = [...classCssMap.values()].some(
       ({ cssBlocks }) => cssBlocks.some(block => block.includes('__ROLLUP_FILE_URL_'))
     );
-    if (needsUnsafeCss) ensureLitImport(ast, 'unsafeCSS');
+    if (needsUnsafeCss) {ensureLitImport(ast, 'unsafeCSS');}
   }
 
   return changed ? recast.print(ast).code : code;
@@ -187,7 +187,7 @@ function transformCss(css, cssPath, resolver, emitFile, mozPrefs = {}) {
  * @returns {string | null}
  */
 function resolveCssPath(href, fileId, resolver) {
-  if (resolver.isInternalUrl(href)) return resolver.resolveUrl(href);
+  if (resolver.isInternalUrl(href)) {return resolver.resolveUrl(href);}
   const p = path.resolve(path.dirname(fileId), href);
   return fs.existsSync(p) ? p : null;
 }
@@ -201,10 +201,10 @@ function resolveCssPath(href, fileId, resolver) {
 function ensureLitImport(ast, name) {
   const body = ast.program.body;
   for (const node of body) {
-    if (node.type !== 'ImportDeclaration') continue;
+    if (node.type !== 'ImportDeclaration') {continue;}
     const src = node.source.value;
-    if (typeof src !== 'string') continue;
-    if (!src.includes('lit.all') && !src.includes('lit-all')) continue;
+    if (typeof src !== 'string') {continue;}
+    if (!src.includes('lit.all') && !src.includes('lit-all')) {continue;}
     const already = node.specifiers.some(
       (s) => s.type === 'ImportSpecifier' && s.imported?.name === name
     );

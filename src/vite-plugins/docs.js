@@ -18,7 +18,7 @@ const FTL_DIR = 'toolkit/locales/en-US/toolkit/global';
  */
 function loadAllMozFtl(firefoxRoot) {
   const dir = path.join(firefoxRoot, FTL_DIR);
-  if (!fs.existsSync(dir)) return '';
+  if (!fs.existsSync(dir)) {return '';}
   const files = fs.readdirSync(dir).filter(f => f.startsWith('moz') && f.endsWith('.ftl'));
   return files
     .map(f => fs.readFileSync(path.join(dir, f), 'utf8').trim())
@@ -197,7 +197,7 @@ export default function docs({ firefoxRoot, componentGlobs, docGlobs = [], chrom
 
         for (const file of files) {
           const componentFolder = path.basename(path.dirname(file));
-          if (!componentFolder.startsWith('moz-')) continue;
+          if (!componentFolder.startsWith('moz-')) {continue;}
           const title = titleForComponentReadme(componentFolder);
           const content = fs.readFileSync(file, 'utf8');
           const mdx = transformStoriesMd(content, title, resolver, ftlContent);

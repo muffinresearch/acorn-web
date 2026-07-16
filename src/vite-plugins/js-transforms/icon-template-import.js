@@ -24,7 +24,7 @@ const ASSET_ATTRS = new Set(['src', 'iconsrc']);
  * @returns {string}
  */
 export function transformIconTemplateImports(code, id, resolver, emitFile, mozPrefs = {}) {
-  if (!code.includes('chrome://')) return code;
+  if (!code.includes('chrome://')) {return code;}
 
   const ast = recast.parse(code, { parser });
   let changed = false;
@@ -93,17 +93,17 @@ function findFirstChromeAssetAttr(raw, fileId, resolver) {
   for (const node of walkParse5(frag)) {
     // @ts-expect-error not every parse5 node has .attrs (only Element/Template do) —
     // the falsy check below already handles that at runtime.
-    if (!node.attrs) continue;
+    if (!node.attrs) {continue;}
     // @ts-expect-error see note above
     for (const attr of node.attrs) {
-      if (!ASSET_ATTRS.has(attr.name) || !resolver.isInternalUrl(attr.value)) continue;
+      if (!ASSET_ATTRS.has(attr.name) || !resolver.isInternalUrl(attr.value)) {continue;}
 
       const absPath = resolver.resolveUrl(attr.value);
-      if (!absPath) continue;
+      if (!absPath) {continue;}
 
       // @ts-expect-error sourceCodeLocation's .attrs is only present for element locations
       const loc = node.sourceCodeLocation?.attrs?.[attr.name];
-      if (!loc) continue;
+      if (!loc) {continue;}
 
       // Subtract wrapper offset; loc spans full `name="value"` token
       const valueStart = (loc.startOffset - WRAP_LEN) + attr.name.length + 2;

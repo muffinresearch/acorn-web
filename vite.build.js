@@ -12,7 +12,7 @@ import codegen from './src/vite-plugins/codegen.js';
 import docs from './src/vite-plugins/docs.js';
 
 const firefoxRoot = process.env.FIREFOX_ROOT;
-if (!firefoxRoot) throw new Error('FIREFOX_ROOT env var is required');
+if (!firefoxRoot) {throw new Error('FIREFOX_ROOT env var is required');}
 
 const resolvedFirefoxRoot = path.resolve(firefoxRoot);
 const resolvedChromeMap = resolveChromeMap(resolvedFirefoxRoot);
@@ -28,7 +28,7 @@ const resolvedChromeMap = resolveChromeMap(resolvedFirefoxRoot);
  */
 function resolveChromeMap(ffRoot) {
   const envPath = process.env.CHROME_MAP_PATH;
-  if (envPath) return path.resolve(ffRoot, envPath);
+  if (envPath) {return path.resolve(ffRoot, envPath);}
 
   // Scan for objdir builds and pick the most recently modified one.
   const candidates = glob.sync('obj-*/chrome-map.json', { cwd: ffRoot, absolute: true });
@@ -98,7 +98,7 @@ for (const rel of extraWidgets) {
  * @returns {string}
  */
 function distPath(id) {
-  if (!id) return 'dependencies/[name].mjs';
+  if (!id) {return 'dependencies/[name].mjs';}
 
   // Virtual modules created by codegen (e.g. "\0virtual:acorn-icon.mjs")
   if (id.startsWith('\0')) {
@@ -145,7 +145,7 @@ export default defineConfig({
       onwarn(warning, warn) {
         // Both css-transform and js-transform emit the same SVG icons — Rollup warns on
         // the second emission even though the content is identical. Suppress these.
-        if (warning.message?.includes('overwrites a previously emitted file')) return;
+        if (warning.message?.includes('overwrites a previously emitted file')) {return;}
         warn(warning);
       },
     },

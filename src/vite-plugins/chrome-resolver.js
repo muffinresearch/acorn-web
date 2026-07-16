@@ -30,7 +30,7 @@ export default function chromeResolver({ firefoxRoot, chromeMapPath }) {
         return { id: 'lit.all.mjs', external: true };
       }
 
-      if (!resolver.isInternalUrl(id)) return null;
+      if (!resolver.isInternalUrl(id)) {return null;}
 
       // Mark unresolvable XPCom URLs as external so Rollup skips them
       if (UNRESOLVABLE_PREFIXES.some((p) => id.startsWith(p))) {
@@ -38,7 +38,7 @@ export default function chromeResolver({ firefoxRoot, chromeMapPath }) {
       }
 
       const resolved = resolver.resolveUrl(id);
-      if (resolved) return resolved;
+      if (resolved) {return resolved;}
 
       const from = importer ? ` (imported from ${importer})` : '';
       this.error(`chrome-resolver: no mapping for ${id}${from}`);

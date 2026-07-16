@@ -86,16 +86,16 @@ export default function jsTransform({ firefoxRoot, chromeMapPath, mozPrefs = {} 
     },
 
     resolveId(id) {
-      if (id === ACORN_ICON_VIRTUAL) return '\0' + ACORN_ICON_VIRTUAL;
+      if (id === ACORN_ICON_VIRTUAL) {return '\0' + ACORN_ICON_VIRTUAL;}
     },
 
     load(id) {
-      if (id === '\0' + ACORN_ICON_VIRTUAL) return ACORN_ICON_SRC;
+      if (id === '\0' + ACORN_ICON_VIRTUAL) {return ACORN_ICON_SRC;}
     },
 
     transform(code, id) {
-      if (!id.match(/\.[mc]?js(\?|$)/)) return null;
-      if (!resolver) return null;
+      if (!id.match(/\.[mc]?js(\?|$)/)) {return null;}
+      if (!resolver) {return null;}
 
       const emitFile = makeDeduplicatedEmitFile(this.emitFile.bind(this), emittedAssets);
 

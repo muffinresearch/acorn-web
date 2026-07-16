@@ -19,7 +19,7 @@ export const ACORN_ICON_VIRTUAL = 'virtual:acorn-icon';
  * @returns {string}
  */
 export function transformImgToAcornIcon(code) {
-  if (!code.includes('<img')) return code;
+  if (!code.includes('<img')) {return code;}
 
   const ast = recast.parse(code, { parser });
   let imgFound = false;
@@ -29,22 +29,22 @@ export function transformImgToAcornIcon(code) {
   recast.visit(ast, {
     visitTaggedTemplateExpression(path) {
       const { tag, quasi } = path.node;
-      if (tag.type !== 'Identifier' || tag.name !== 'html') return this.traverse(path);
-      if (renameImgInTemplate(quasi.quasis)) imgFound = true;
+      if (tag.type !== 'Identifier' || tag.name !== 'html') {return this.traverse(path);}
+      if (renameImgInTemplate(quasi.quasis)) {imgFound = true;}
       return this.traverse(path);
     },
   });
 
-  if (!imgFound) return code;
+  if (!imgFound) {return code;}
 
   // Pass 2: add acorn-icon alongside img in css`` selectors
   recast.visit(ast, {
     visitTaggedTemplateExpression(path) {
       const { tag, quasi } = path.node;
-      if (tag.type !== 'Identifier' || tag.name !== 'css') return this.traverse(path);
+      if (tag.type !== 'Identifier' || tag.name !== 'css') {return this.traverse(path);}
 
       for (const elem of quasi.quasis) {
-        if (!elem.value.raw.includes('img')) continue;
+        if (!elem.value.raw.includes('img')) {continue;}
         const updated = updateCssImgSelectors(elem.value.raw);
         if (updated !== elem.value.raw) {
           elem.value.raw = updated;
@@ -91,22 +91,22 @@ function makeSentinel(i) {
  * @returns {boolean}
  */
 function renameImgInTemplate(quasis) {
-  if (!quasis.some(q => q.value.raw.includes('<img'))) return false;
+  if (!quasis.some(q => q.value.raw.includes('<img'))) {return false;}
 
   const sentinels = quasis.slice(0, -1).map((_, i) => makeSentinel(i));
   let joined = '';
   for (let i = 0; i < quasis.length; i++) {
     joined += quasis[i].value.raw;
-    if (i < sentinels.length) joined += sentinels[i];
+    if (i < sentinels.length) {joined += sentinels[i];}
   }
 
   const frag = parseFragment(joined, { sourceCodeLocationInfo: true });
   const replacements = [];
 
   for (const node of walkParse5(frag)) {
-    if (node.nodeName !== 'img') continue;
+    if (node.nodeName !== 'img') {continue;}
     const loc = node.sourceCodeLocation;
-    if (!loc) continue;
+    if (!loc) {continue;}
 
     const original = joined.slice(loc.startOffset, loc.endOffset);
     const inner = original.slice(4).trimEnd(); // strip `<img`
@@ -119,7 +119,7 @@ function renameImgInTemplate(quasis) {
     });
   }
 
-  if (replacements.length === 0) return false;
+  if (replacements.length === 0) {return false;}
 
   // Apply replacements in reverse order to preserve offsets
   let result = joined;

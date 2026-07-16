@@ -22,16 +22,15 @@ import { transformSvgContent } from '../svg-transform.js';
  */
 export function createChromeUrlRewriter(resolver, opts = {}) {
   const { firefoxRoot, emitFile, mozPrefs = {} } = opts;
-  const emitMode = !!(firefoxRoot && emitFile);
 
   return {
     postcssPlugin: 'chrome-url-rewriter',
 
     Declaration(decl, { result }) {
-      if (!decl.value.includes('chrome://') && !decl.value.includes('resource://')) return;
+      if (!decl.value.includes('chrome://') && !decl.value.includes('resource://')) {return;}
 
       const fileId = result.opts.from;
-      if (!fileId || fileId.startsWith('chrome://') || fileId.startsWith('resource://')) return;
+      if (!fileId || fileId.startsWith('chrome://') || fileId.startsWith('resource://')) {return;}
 
       const replaced = rewriteUrls(decl.value, url => {
         // Strip fragment/query before lookup, re-append after (e.g. rating-star.svg#empty)
@@ -81,7 +80,7 @@ export function createChromeUrlRewriter(resolver, opts = {}) {
         return './' + path.relative(path.dirname(fileId), resolved).replace(/\\/g, '/') + suffix;
       });
 
-      if (replaced !== decl.value) decl.value = replaced;
+      if (replaced !== decl.value) {decl.value = replaced;}
     },
   };
 }
@@ -108,7 +107,7 @@ function rewriteUrls(value, replacer) {
     while (i < value.length && value[i] === ' ') { result += value[i++]; }
 
     const quote = value[i] === '"' || value[i] === "'" ? value[i] : null;
-    if (quote) i++;
+    if (quote) {i++;}
 
     const urlEnd = quote ? value.indexOf(quote, i) : value.indexOf(')', i);
     if (urlEnd === -1) { result += value.slice(i); break; }
@@ -120,11 +119,11 @@ function rewriteUrls(value, replacer) {
     const rewritten = replacer(url);
 
     if (rewritten !== null) {
-      if (quote) result += quote + rewritten + quote;
-      else result += rewritten;
+      if (quote) {result += quote + rewritten + quote;}
+      else {result += rewritten;}
     } else {
-      if (quote) result += quote + rawUrl + quote;
-      else result += rawUrl;
+      if (quote) {result += quote + rawUrl + quote;}
+      else {result += rawUrl;}
     }
     i = urlEnd + (quote ? 1 : 0); // skip closing quote; ')' is still ahead
   }

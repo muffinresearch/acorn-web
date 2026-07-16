@@ -6,14 +6,14 @@
 import React from "react";
 import { useGlobals } from "storybook/manager-api";
 import {
-  // eslint-disable-next-line no-unused-vars
+   
   IconButton,
-  // eslint-disable-next-line no-unused-vars
+   
   WithTooltip,
-  // eslint-disable-next-line no-unused-vars
+   
   TooltipLinkList,
 } from "storybook/internal/components";
-// eslint-disable-next-line no-unused-vars
+ 
 import { TransferIcon } from "@storybook/icons";
 import { TOOL_ID, STRATEGY_DEFAULT, PSEUDO_STRATEGIES } from "./constants.mjs";
 

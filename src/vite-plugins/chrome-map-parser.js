@@ -52,7 +52,7 @@ export function createChromeMapResolver(firefoxRoot, chromeMapPath) {
    * @returns {string}
    */
   function resolveAlias(url, depth = 10) {
-    if (depth === 0) throw new Error(`chrome-resolver: alias cycle detected resolving ${url}`);
+    if (depth === 0) {throw new Error(`chrome-resolver: alias cycle detected resolving ${url}`);}
     const target = aliasMap[url];
     return target ? resolveAlias(target, depth - 1) : url;
   }
@@ -65,7 +65,7 @@ export function createChromeMapResolver(firefoxRoot, chromeMapPath) {
   function resolveViaPrefix(url) {
     for (const [prefix, bundlePath] of prefixMap) {
       const suffix = url.startsWith(prefix) ? url.slice(prefix.length) : null;
-      if (suffix === null) continue;
+      if (suffix === null) {continue;}
 
       // Bundle path may itself be a chrome:// or resource:// URL — recurse
       if (bundlePath.startsWith('chrome://') || bundlePath.startsWith('resource://')) {
@@ -91,7 +91,7 @@ export function createChromeMapResolver(firefoxRoot, chromeMapPath) {
    */
   function lookupSource(objdirPath) {
     const sourcePath = sourceMap[objdirPath];
-    if (!sourcePath) return null;
+    if (!sourcePath) {return null;}
     return path.join(firefoxRoot, sourcePath);
   }
 

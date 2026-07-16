@@ -41,7 +41,7 @@ const iconPropertyPlugin = () => ({
       (d) => d.value.startsWith('url(') && hasSvgUrl(d.value)
     );
 
-    if (!mozContext && bgImages.length === 0 && contentSvgs.length === 0) return;
+    if (!mozContext && bgImages.length === 0 && contentSvgs.length === 0) {return;}
 
     const hasBgSvg = bgImages.length > 0;
     const hasContentSvg = contentSvgs.length > 0;
@@ -91,9 +91,9 @@ const iconPropertyPlugin = () => ({
         }
       }
 
-      for (const decl of decls.get('stroke') ?? []) decl.remove();
-      for (const decl of decls.get('fill-opacity') ?? []) decl.remove();
-      for (const decl of mozContext) decl.remove();
+      for (const decl of decls.get('stroke') ?? []) {decl.remove();}
+      for (const decl of decls.get('fill-opacity') ?? []) {decl.remove();}
+      for (const decl of mozContext) {decl.remove();}
     }
   },
 });

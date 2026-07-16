@@ -17,7 +17,7 @@ import { transformSvgContent } from '../svg-transform.js';
  * @returns {string}
  */
 export function rewriteRemainingChromeUrls(code, id, resolver, emitFile, firefoxRoot, mozPrefs = {}) {
-  if (!code.includes('chrome://') && !code.includes('resource://')) return code;
+  if (!code.includes('chrome://') && !code.includes('resource://')) {return code;}
 
   let result = '';
   let i = 0;
@@ -27,8 +27,8 @@ export function rewriteRemainingChromeUrls(code, id, resolver, emitFile, firefox
     const resourceIdx = code.indexOf('resource://', i);
 
     let urlStart = -1;
-    if (chromeIdx >= 0 && (resourceIdx < 0 || chromeIdx <= resourceIdx)) urlStart = chromeIdx;
-    else if (resourceIdx >= 0) urlStart = resourceIdx;
+    if (chromeIdx >= 0 && (resourceIdx < 0 || chromeIdx <= resourceIdx)) {urlStart = chromeIdx;}
+    else if (resourceIdx >= 0) {urlStart = resourceIdx;}
 
     if (urlStart === -1) {
       result += code.slice(i);
@@ -40,7 +40,7 @@ export function rewriteRemainingChromeUrls(code, id, resolver, emitFile, firefox
 
     // Collect the full URL: stops at whitespace, quotes, parens, angle brackets, backtick
     let end = i;
-    while (end < code.length && !/[\s"'`()>}]/.test(code[end])) end++;
+    while (end < code.length && !/[\s"'`()>}]/.test(code[end])) {end++;}
 
     const url = code.slice(i, end);
 

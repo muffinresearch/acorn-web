@@ -17,12 +17,12 @@ const applyColorScheme = (scheme) => {
 // covers README pages where no story blocks exist and the decorator never fires.
 const _urlGlobals = new URLSearchParams(location.search).get("globals") || "";
 const _entry = _urlGlobals.split(";").find(p => p.startsWith("colorScheme:"));
-if (_entry) applyColorScheme(_entry.split(":")[1]);
+if (_entry) {applyColorScheme(_entry.split(":")[1]);}
 
 // Keep in sync when the toolbar toggle changes — also needed for README pages.
 // "updateGlobals" is the event the preview receives from the manager on toolbar change.
 addons.getChannel().on("updateGlobals", ({ globals }) => {
-  if ("colorScheme" in globals) applyColorScheme(globals.colorScheme);
+  if ("colorScheme" in globals) {applyColorScheme(globals.colorScheme);}
 });
 
 // Stub Firefox-only globals so components load outside the browser chrome.

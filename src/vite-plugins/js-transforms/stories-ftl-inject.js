@@ -29,13 +29,13 @@ function componentToFtlName(componentName) {
  * @returns {string}
  */
 export function injectStoriesFtl(code, id, firefoxRoot) {
-  if (!id.includes('.stories.')) return code;
-  if (!code.includes('fluent:')) return code;
+  if (!id.includes('.stories.')) {return code;}
+  if (!code.includes('fluent:')) {return code;}
 
   // Extract component name from the file path (e.g. .../moz-badge/moz-badge.stories.mjs)
   const basename = path.basename(id);
   const componentMatch = basename.match(/^(moz-[a-z0-9-]+)\.stories\./);
-  if (!componentMatch) return code;
+  if (!componentMatch) {return code;}
 
   const componentName = componentMatch[1];
   const ftlName = componentToFtlName(componentName);
@@ -44,13 +44,13 @@ export function injectStoriesFtl(code, id, firefoxRoot) {
   const ftlPath = path.join(firefoxRoot, FTL_DIR, ftlName);
   const ftlContent = fs.existsSync(ftlPath) ? fs.readFileSync(ftlPath, 'utf8').trim() : null;
 
-  if (!ftlContent) return code;
+  if (!ftlContent) {return code;}
 
   // Match `fluent:` only at the start of a line (after optional whitespace) to avoid
   // false-positives against string literals or comments containing those characters.
   const fluentRe = /^(\s*fluent:\s*`)([\s\S]*?)(`)/m;
   const match = code.match(fluentRe);
-  if (!match) return code;
+  if (!match) {return code;}
 
   const existingContent = match[2];
   // Only append lines not already present
@@ -60,7 +60,7 @@ export function injectStoriesFtl(code, id, firefoxRoot) {
     .filter(l => !existingLines.has(l.trim()))
     .join('\n');
 
-  if (!newLines.trim()) return code;
+  if (!newLines.trim()) {return code;}
 
   return code.replace(fluentRe, `$1$2\n${newLines}\n$3`);
 }

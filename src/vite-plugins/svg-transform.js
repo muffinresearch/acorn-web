@@ -31,7 +31,7 @@ export function applySvgContextFill(source) {
  * @returns {string}
  */
 export function stripMozPref(content, prefs) {
-  if (!content.includes('-moz-pref')) return content;
+  if (!content.includes('-moz-pref')) {return content;}
 
   const re = /@media\s+-moz-pref\("([^"]+)"\)\s*\{/g;
   /** @type {Array<{start: number, end: number, replacement: string}>} */
@@ -46,8 +46,8 @@ export function stripMozPref(content, prefs) {
     let depth = 1;
     let i = contentStart;
     while (i < content.length && depth > 0) {
-      if (content[i] === '{') depth++;
-      else if (content[i] === '}') depth--;
+      if (content[i] === '{') {depth++;}
+      else if (content[i] === '}') {depth--;}
       i++;
     }
 
@@ -85,8 +85,8 @@ export default function svgTransform({ mozPrefs = {} } = {}) {
     name: 'firefox-svg-transform',
 
     transform(code, id) {
-      if (!id.match(/\.svg(\?|$)/)) return null;
-      if (!code.includes('context-fill') && !code.includes('-moz-pref')) return null;
+      if (!id.match(/\.svg(\?|$)/)) {return null;}
+      if (!code.includes('context-fill') && !code.includes('-moz-pref')) {return null;}
       return { code: transformSvgContent(code, mozPrefs), map: null };
     },
   };

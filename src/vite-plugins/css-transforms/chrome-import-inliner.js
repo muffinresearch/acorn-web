@@ -29,15 +29,15 @@ export function inlineChromeAtImports(css, fromPath, resolver, seen = new Set([f
   const toProcess = [];
   root.walkAtRules('import', atRule => {
     const url = extractImportUrl(atRule.params);
-    if (url && resolver.isInternalUrl(url)) toProcess.push({ atRule, url });
+    if (url && resolver.isInternalUrl(url)) {toProcess.push({ atRule, url });}
   });
 
-  if (toProcess.length === 0) return { code: css, watchFiles };
+  if (toProcess.length === 0) {return { code: css, watchFiles };}
 
   for (const { atRule, url } of toProcess) {
     const resolvedPath = resolver.resolveUrl(url);
-    if (!resolvedPath) throw new Error(`chrome-resolver: no mapping for ${url} imported from ${fromPath}`);
-    if (seen.has(resolvedPath)) continue;
+    if (!resolvedPath) {throw new Error(`chrome-resolver: no mapping for ${url} imported from ${fromPath}`);}
+    if (seen.has(resolvedPath)) {continue;}
 
     seen.add(resolvedPath);
     watchFiles.push(resolvedPath);
@@ -75,15 +75,15 @@ export function emitAndRewriteChromeAtImports(css, fromPath, firefoxRoot, resolv
   const toProcess = [];
   root.walkAtRules('import', atRule => {
     const url = extractImportUrl(atRule.params);
-    if (url && resolver.isInternalUrl(url)) toProcess.push({ atRule, url });
+    if (url && resolver.isInternalUrl(url)) {toProcess.push({ atRule, url });}
   });
 
-  if (toProcess.length === 0) return css;
+  if (toProcess.length === 0) {return css;}
 
   for (const { atRule, url } of toProcess) {
     const resolvedPath = resolver.resolveUrl(url);
-    if (!resolvedPath) throw new Error(`chrome-resolver: no mapping for ${url} imported from ${fromPath}`);
-    if (seen.has(resolvedPath)) continue;
+    if (!resolvedPath) {throw new Error(`chrome-resolver: no mapping for ${url} imported from ${fromPath}`);}
+    if (seen.has(resolvedPath)) {continue;}
     seen.add(resolvedPath);
 
     // Recursively process the referenced CSS (it may itself have chrome:// @imports / url()s).
@@ -116,7 +116,7 @@ function extractImportUrl(params) {
   const trimmed = params.trim();
   if (trimmed.startsWith('url(')) {
     const closeIdx = trimmed.indexOf(')');
-    if (closeIdx === -1) return null;
+    if (closeIdx === -1) {return null;}
     const inner = trimmed.slice(4, closeIdx).trim();
     return inner.replace(/^['"]|['"]$/g, '') || null;
   }

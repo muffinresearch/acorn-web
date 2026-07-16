@@ -11,7 +11,7 @@ import { transformIconProperties } from '../css-transforms/icon-property-transfo
  * @returns {string}
  */
 export function inlineCssIconProps(code) {
-  if (!code.includes('-moz-context-properties')) return code;
+  if (!code.includes('-moz-context-properties')) {return code;}
   const ast = recast.parse(code, { parser });
   let changed = false;
 
@@ -24,7 +24,7 @@ export function inlineCssIconProps(code) {
 
       for (const elem of quasi.quasis) {
         const { raw } = elem.value;
-        if (!raw.includes('-moz-context-properties')) continue;
+        if (!raw.includes('-moz-context-properties')) {continue;}
         const transformed = transformIconProperties(raw).trim();
         elem.value.raw = transformed;
         elem.value.cooked = transformed;

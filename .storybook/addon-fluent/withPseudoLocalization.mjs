@@ -61,7 +61,7 @@ export const withFluentStrings = (StoryFn, context) => {
   let strings = [];
 
   if (context.parameters?.fluent && fileName) {
-    if (fluentStrings.hasOwnProperty(fileName)) {
+    if (Object.hasOwn(fluentStrings, fileName)) {
       strings = fluentStrings[fileName];
     } else {
       let resource = provideFluent(context.parameters.fluent, fileName);
