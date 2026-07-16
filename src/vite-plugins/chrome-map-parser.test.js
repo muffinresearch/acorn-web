@@ -88,4 +88,33 @@ describe("resolveUrl", () => {
     const resolver = resolverWithMap([{}, {}, {}]);
     expect(resolver.resolveUrl("chrome://unknown/skin/missing.svg")).toBeNull();
   });
+
+  it("resolves a file under a wildcard-registered directory", () => {
+    // jar.mn flat-package directives register a whole directory rather than
+    // individual files, appearing in chrome-map.json as a `*`-suffixed key on
+    // both sides (e.g. profiles/assets/* -> content/assets/*).
+    const resolver = resolverWithMap([
+      {
+        "chrome://browser/content/": [
+          "dist/bin/browser/chrome/browser/content/browser",
+        ],
+      },
+      {},
+      {
+        "dist/bin/browser/chrome/browser/content/browser/profiles/assets/*": [
+          "browser/components/profiles/content/assets/*",
+        ],
+      },
+    ]);
+    expect(
+      resolver.resolveUrl(
+        "chrome://browser/content/profiles/assets/system-theme-background.svg"
+      )
+    ).toBe(
+      path.join(
+        FIREFOX_ROOT,
+        "browser/components/profiles/content/assets/system-theme-background.svg"
+      )
+    );
+  });
 });

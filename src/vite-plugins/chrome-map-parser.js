@@ -60,9 +60,28 @@ export function createChromeMapResolver(firefoxRoot, chromeMapPath) {
 
   // sourceMap: { objdir_path → source_path }
   /** @type {Record<string, string>} */
-  const sourceMap = Object.fromEntries(
-    Object.entries(raw[2]).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v])
-  );
+  const sourceMap = {};
+
+  // Some sourceMap entries register a whole directory rather than individual
+  // files (from a jar.mn flat-package directive), keyed with a trailing `*`
+  // or `**` on both sides, e.g.
+  //   "dist/bin/.../profiles/assets/*": ["browser/components/profiles/content/assets/*"]
+  // These need prefix matching rather than an exact lookup. Sorted longest-prefix-first.
+  /** @type {Array<[string, string]>} */
+  const wildcardSourceMap = [];
+
+  for (const [key, value] of Object.entries(raw[2])) {
+    const sourcePath = Array.isArray(value) ? value[0] : value;
+    if (key.endsWith("*")) {
+      wildcardSourceMap.push([
+        key.replace(/\*+$/, ""),
+        sourcePath.replace(/\*+$/, ""),
+      ]);
+    } else {
+      sourceMap[key] = sourcePath;
+    }
+  }
+  wildcardSourceMap.sort((a, b) => b[0].length - a[0].length);
 
   /**
    * Follow alias chain (max depth 10).
@@ -117,10 +136,18 @@ export function createChromeMapResolver(firefoxRoot, chromeMapPath) {
    */
   function lookupSource(objdirPath) {
     const sourcePath = sourceMap[objdirPath];
-    if (!sourcePath) {
-      return null;
+    if (sourcePath) {
+      return path.join(firefoxRoot, sourcePath);
     }
-    return path.join(firefoxRoot, sourcePath);
+
+    for (const [prefix, sourcePrefix] of wildcardSourceMap) {
+      if (objdirPath.startsWith(prefix)) {
+        const suffix = objdirPath.slice(prefix.length);
+        return path.join(firefoxRoot, sourcePrefix + suffix);
+      }
+    }
+
+    return null;
   }
 
   return {
