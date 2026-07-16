@@ -34,7 +34,7 @@ export function transformImgToAcornIcon(code) {
       if (tag.type !== "Identifier" || tag.name !== "html") {
         return this.traverse(path);
       }
-      if (renameImgInTemplate(quasi.quasis)) {
+      if (renameImgInTemplate(quasi.quasis, quasi.expressions)) {
         imgFound = true;
       }
       return this.traverse(path);
@@ -89,6 +89,29 @@ export function transformImgToAcornIcon(code) {
   return recast.print(ast).code;
 }
 
+/**
+ * acorn-icon renders its `src` as a solid-`currentColor` CSS mask shape — a faithful
+ * stand-in for Firefox's `-moz-context-properties` on small monochrome icons, but wrong
+ * for full-color decorative images. Firefox source consistently names icon-purpose props
+ * `iconSrc` (moz-button, moz-badge, moz-page-header, etc.) and decorative-photo props
+ * `imageSrc` (moz-promo, moz-visual-picker) — use that convention to tell them apart when
+ * `src` is bound to an expression rather than a literal chrome:// icon path.
+ * @param {string} attrs
+ * @param {Array} expressions
+ * @returns {boolean}
+ */
+function isDecorativeImage(attrs, expressions) {
+  const match = attrs.match(
+    new RegExp(`src=["']?${SENTINEL_PREFIX}(\\d+)${SENTINEL_SUFFIX}`)
+  );
+  if (!match) {
+    return false; // literal src (e.g. a hardcoded chrome:// icon path) — always an icon.
+  }
+  const expr = expressions[Number(match[1])];
+  const source = recast.print(expr).code;
+  return /image/i.test(source) && !/icon/i.test(source);
+}
+
 const SENTINEL_PREFIX = "__ACORN_EXPR_";
 const SENTINEL_SUFFIX = "__";
 
@@ -99,13 +122,15 @@ function makeSentinel(i) {
 
 /**
  * Joins all quasis with sentinel placeholders so parse5 sees complete HTML,
- * renames every <img> → <acorn-icon>, then splits back to update each quasi.
- * Handles img tags whose attributes span template expression boundaries.
- * Returns true if any changes were made.
+ * renames every icon-purpose <img> → <acorn-icon>, then splits back to update
+ * each quasi. Handles img tags whose attributes span template expression
+ * boundaries. Returns true if any changes were made.
  * @param {Array} quasis
+ * @param {Array} expressions - the html`` template's interpolated expressions,
+ *   aligned 1:1 with the sentinels inserted between quasis
  * @returns {boolean}
  */
-function renameImgInTemplate(quasis) {
+function renameImgInTemplate(quasis, expressions) {
   if (!quasis.some((q) => q.value.raw.includes("<img"))) {
     return false;
   }
@@ -137,6 +162,11 @@ function renameImgInTemplate(quasis) {
     const attrs = selfClose
       ? inner.slice(0, -2).trimEnd()
       : inner.slice(0, -1).trimEnd();
+
+    if (isDecorativeImage(attrs, expressions)) {
+      continue;
+    }
+
     replacements.push({
       start: loc.startOffset,
       end: loc.endOffset,
