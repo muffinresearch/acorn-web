@@ -7,15 +7,15 @@
 // at an expression boundary and corrupt the template quasi string).
 // Builds the static styles ClassProperty node without string escaping.
 
-import fs from 'node:fs';
-import path from 'node:path';
-import recast from 'recast';
-import postcss from 'postcss';
-import { parser } from './parser.js';
-import iconPropertyPlugin from '../css-transforms/icon-property-transform.js';
-import { createChromeUrlRewriter } from '../css-transforms/chrome-url-rewriter.js';
-import { createMozPrefPlugin } from '../css-transforms/moz-pref-plugin.js';
-import { inlineChromeAtImports } from '../css-transforms/chrome-import-inliner.js';
+import fs from "node:fs";
+import path from "node:path";
+import recast from "recast";
+import postcss from "postcss";
+import { parser } from "./parser.js";
+import iconPropertyPlugin from "../css-transforms/icon-property-transform.js";
+import { createChromeUrlRewriter } from "../css-transforms/chrome-url-rewriter.js";
+import { createMozPrefPlugin } from "../css-transforms/moz-pref-plugin.js";
+import { inlineChromeAtImports } from "../css-transforms/chrome-import-inliner.js";
 
 // recast's traversal API expects ast-types nodes; b constructs new nodes in that shape.
 const { builders: b } = recast.types;
@@ -29,7 +29,9 @@ const { builders: b } = recast.types;
  * @returns {string}
  */
 export function inlineCss(code, id, resolver, emitFile, mozPrefs = {}) {
-  if (!code.includes('<link') || !code.includes('stylesheet')) {return code;}
+  if (!code.includes("<link") || !code.includes("stylesheet")) {
+    return code;
+  }
 
   const ast = recast.parse(code, { parser });
   let changed = false;
@@ -40,21 +42,30 @@ export function inlineCss(code, id, resolver, emitFile, mozPrefs = {}) {
   /** @type {Array<{ classBody: import('ast-types').namedTypes.ClassBody, superClassName: string | null }>} */
   const classEntries = [];
   (function collectClasses(node) {
-    if (!node || typeof node !== 'object') {return;}
-    if (node.type === 'ClassDeclaration' || node.type === 'ClassExpression') {
-      const superName = node.superClass?.type === 'Identifier' ? node.superClass.name : null;
+    if (!node || typeof node !== "object") {
+      return;
+    }
+    if (node.type === "ClassDeclaration" || node.type === "ClassExpression") {
+      const superName =
+        node.superClass?.type === "Identifier" ? node.superClass.name : null;
       classEntries.push({ classBody: node.body, superClassName: superName });
     }
     for (const key of Object.keys(node)) {
-      if (key === 'type' || key === 'loc' || key === 'start' || key === 'end') {continue;}
+      if (key === "type" || key === "loc" || key === "start" || key === "end") {
+        continue;
+      }
       const val = node[key];
       if (Array.isArray(val)) {
-        for (const item of val) {if (item && typeof item === 'object') {collectClasses(item);}}
-      } else if (val && typeof val === 'object' && val.type) {
+        for (const item of val) {
+          if (item && typeof item === "object") {
+            collectClasses(item);
+          }
+        }
+      } else if (val && typeof val === "object" && val.type) {
         collectClasses(val);
       }
     }
-  }(ast.program));
+  })(ast.program);
 
   /** @param {import('ast-types').namedTypes.TaggedTemplateExpression} templateNode */
   function findEnclosingClassBody(templateNode) {
@@ -63,14 +74,15 @@ export function inlineCss(code, id, resolver, emitFile, mozPrefs = {}) {
     const pos = templateNode.start;
     // Find the innermost class whose body contains this position
     let best = null;
+    let bestSize = Infinity;
     for (const entry of classEntries) {
       const cb = entry.classBody;
       // @ts-expect-error see note above
-      if (cb.start <= pos && pos <= cb.end) {
-        // @ts-expect-error see note above
-        if (!best || (cb.end - cb.start) < (best.classBody.end - best.classBody.start)) {
-          best = entry;
-        }
+      const [start, end] = [cb.start, cb.end];
+      const size = end - start;
+      if (start <= pos && pos <= end && size < bestSize) {
+        best = entry;
+        bestSize = size;
       }
     }
     return best;
@@ -83,13 +95,17 @@ export function inlineCss(code, id, resolver, emitFile, mozPrefs = {}) {
   recast.visit(ast, {
     visitTaggedTemplateExpression(path) {
       const { tag, quasi } = path.node;
-      if (tag.type !== 'Identifier' || tag.name !== 'html') {return this.traverse(path);}
+      if (tag.type !== "Identifier" || tag.name !== "html") {
+        return this.traverse(path);
+      }
 
       const cssBlocksForTemplate = [];
 
       for (const elem of quasi.quasis) {
         const raw = elem.value.raw;
-        if (!raw.includes('<link') || !raw.includes('stylesheet')) {continue;}
+        if (!raw.includes("<link") || !raw.includes("stylesheet")) {
+          continue;
+        }
 
         // Match <link ... > tags (including multi-line). The quasi string may end
         // mid-way through a sibling element's opening tag at a Lit expression
@@ -103,14 +119,24 @@ export function inlineCss(code, id, resolver, emitFile, mozPrefs = {}) {
 
         for (const match of [...raw.matchAll(linkTagRe)]) {
           const tagStr = match[0];
-          if (!tagStr.includes('stylesheet')) {continue;}
+          if (!tagStr.includes("stylesheet")) {
+            continue;
+          }
 
           const hrefMatch = tagStr.match(/href=["']([^"']+)["']/);
           if (hrefMatch) {
             const cssPath = resolveCssPath(hrefMatch[1], id, resolver);
             if (cssPath) {
-              const rawCss = fs.readFileSync(cssPath, 'utf8');
-              cssBlocksForTemplate.push(transformCss(rawCss, cssPath, resolver, emitFile, mozPrefs).trim());
+              const rawCss = fs.readFileSync(cssPath, "utf8");
+              cssBlocksForTemplate.push(
+                transformCss(
+                  rawCss,
+                  cssPath,
+                  resolver,
+                  emitFile,
+                  mozPrefs
+                ).trim()
+              );
             }
           }
 
@@ -133,7 +159,10 @@ export function inlineCss(code, id, resolver, emitFile, mozPrefs = {}) {
         const enclosing = findEnclosingClassBody(path.node);
         if (enclosing) {
           const { classBody, superClassName } = enclosing;
-          const entry = classCssMap.get(classBody) ?? { cssBlocks: [], superClassName };
+          const entry = classCssMap.get(classBody) ?? {
+            cssBlocks: [],
+            superClassName,
+          };
           entry.cssBlocks.push(...cssBlocksForTemplate);
           classCssMap.set(classBody, entry);
         }
@@ -146,20 +175,28 @@ export function inlineCss(code, id, resolver, emitFile, mozPrefs = {}) {
   // Inject static styles into each class that had CSS inlined
   for (const [classBody, { cssBlocks, superClassName }] of classCssMap) {
     const alreadyHasStyles = classBody.body.some(
-      (el) => el.type === 'ClassProperty' && el.static && el.key.type === 'Identifier' && el.key.name === 'styles'
+      (el) =>
+        el.type === "ClassProperty" &&
+        el.static &&
+        el.key.type === "Identifier" &&
+        el.key.name === "styles"
     );
     if (!alreadyHasStyles) {
-      classBody.body.push(buildStylesProp(cssBlocks.join('\n\n'), superClassName));
+      classBody.body.push(
+        buildStylesProp(cssBlocks.join("\n\n"), superClassName)
+      );
       changed = true;
     }
   }
 
   if (classCssMap.size > 0) {
-    ensureLitImport(ast, 'css');
-    const needsUnsafeCss = [...classCssMap.values()].some(
-      ({ cssBlocks }) => cssBlocks.some(block => block.includes('__ROLLUP_FILE_URL_'))
+    ensureLitImport(ast, "css");
+    const needsUnsafeCss = [...classCssMap.values()].some(({ cssBlocks }) =>
+      cssBlocks.some((block) => block.includes("__ROLLUP_FILE_URL_"))
     );
-    if (needsUnsafeCss) {ensureLitImport(ast, 'unsafeCSS');}
+    if (needsUnsafeCss) {
+      ensureLitImport(ast, "unsafeCSS");
+    }
   }
 
   return changed ? recast.print(ast).code : code;
@@ -176,7 +213,11 @@ export function inlineCss(code, id, resolver, emitFile, mozPrefs = {}) {
  */
 function transformCss(css, cssPath, resolver, emitFile, mozPrefs = {}) {
   const { code: inlined } = inlineChromeAtImports(css, cssPath, resolver);
-  const processor = postcss([createMozPrefPlugin(mozPrefs), iconPropertyPlugin, createChromeUrlRewriter(resolver, { emitFile, mozPrefs })]);
+  const processor = postcss([
+    createMozPrefPlugin(mozPrefs),
+    iconPropertyPlugin,
+    createChromeUrlRewriter(resolver, { emitFile, mozPrefs }),
+  ]);
   return processor.process(inlined, { from: cssPath }).css;
 }
 
@@ -187,7 +228,9 @@ function transformCss(css, cssPath, resolver, emitFile, mozPrefs = {}) {
  * @returns {string | null}
  */
 function resolveCssPath(href, fileId, resolver) {
-  if (resolver.isInternalUrl(href)) {return resolver.resolveUrl(href);}
+  if (resolver.isInternalUrl(href)) {
+    return resolver.resolveUrl(href);
+  }
   const p = path.resolve(path.dirname(fileId), href);
   return fs.existsSync(p) ? p : null;
 }
@@ -201,30 +244,40 @@ function resolveCssPath(href, fileId, resolver) {
 function ensureLitImport(ast, name) {
   const body = ast.program.body;
   for (const node of body) {
-    if (node.type !== 'ImportDeclaration') {continue;}
+    if (node.type !== "ImportDeclaration") {
+      continue;
+    }
     const src = node.source.value;
-    if (typeof src !== 'string') {continue;}
-    if (!src.includes('lit.all') && !src.includes('lit-all')) {continue;}
+    if (typeof src !== "string") {
+      continue;
+    }
+    if (!src.includes("lit.all") && !src.includes("lit-all")) {
+      continue;
+    }
     const already = node.specifiers.some(
-      (s) => s.type === 'ImportSpecifier' && s.imported?.name === name
+      (s) => s.type === "ImportSpecifier" && s.imported?.name === name
     );
     if (!already) {
-      node.specifiers.push(b.importSpecifier(b.identifier(name), b.identifier(name)));
+      node.specifiers.push(
+        b.importSpecifier(b.identifier(name), b.identifier(name))
+      );
     }
     return;
   }
-  body.unshift(b.importDeclaration(
-    [b.importSpecifier(b.identifier(name), b.identifier(name))],
-    b.stringLiteral('lit.all.mjs')
-  ));
+  body.unshift(
+    b.importDeclaration(
+      [b.importSpecifier(b.identifier(name), b.identifier(name))],
+      b.stringLiteral("lit.all.mjs")
+    )
+  );
 }
 
 /** Escapes characters special in JS template literal raw values. */
 function escapeForTemplateLiteral(str) {
   return str
-    .replace(/\\/g, '\\\\')
-    .replace(/`/g, '\\`')
-    .replace(/\$\{/g, '\\${');
+    .replace(/\\/g, "\\\\")
+    .replace(/`/g, "\\`")
+    .replace(/\$\{/g, "\\${");
 }
 
 /**
@@ -250,7 +303,7 @@ function buildStylesProp(cssContent, superClass) {
     // No asset placeholders — plain css`` tagged template.
     const raw = escapeForTemplateLiteral(cssContent);
     cssExpr = b.taggedTemplateExpression(
-      b.identifier('css'),
+      b.identifier("css"),
       b.templateLiteral([b.templateElement({ raw, cooked: raw }, true)], [])
     );
   } else {
@@ -261,18 +314,21 @@ function buildStylesProp(cssContent, superClass) {
     for (let i = 0; i < parts.length; i++) {
       if (i % 2 === 0) {
         const raw = escapeForTemplateLiteral(parts[i]);
-        quasis.push(b.templateElement({ raw, cooked: raw }, i === parts.length - 1));
+        quasis.push(
+          b.templateElement({ raw, cooked: raw }, i === parts.length - 1)
+        );
       } else {
-        expressions.push(b.memberExpression(
-          b.metaProperty(b.identifier('import'), b.identifier('meta')),
-          b.identifier('ROLLUP_FILE_URL_' + parts[i])
-        ));
+        expressions.push(
+          b.memberExpression(
+            b.metaProperty(b.identifier("import"), b.identifier("meta")),
+            b.identifier("ROLLUP_FILE_URL_" + parts[i])
+          )
+        );
       }
     }
-    cssExpr = b.callExpression(
-      b.identifier('unsafeCSS'),
-      [b.templateLiteral(quasis, expressions)]
-    );
+    cssExpr = b.callExpression(b.identifier("unsafeCSS"), [
+      b.templateLiteral(quasis, expressions),
+    ]);
   }
 
   const elements = superClass
@@ -280,8 +336,11 @@ function buildStylesProp(cssContent, superClass) {
         b.spreadElement(
           b.parenthesizedExpression(
             b.logicalExpression(
-              '??',
-              b.memberExpression(b.identifier(superClass), b.identifier('styles')),
+              "??",
+              b.memberExpression(
+                b.identifier(superClass),
+                b.identifier("styles")
+              ),
               b.arrayExpression([])
             )
           )
@@ -292,7 +351,7 @@ function buildStylesProp(cssContent, superClass) {
 
   // classProperty(key, value, typeAnnotation, static)
   return b.classProperty(
-    b.identifier('styles'),
+    b.identifier("styles"),
     b.arrayExpression(elements),
     null,
     true

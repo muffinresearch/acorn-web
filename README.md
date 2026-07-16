@@ -2,7 +2,6 @@
 
 Firefox `moz-*` web components, extracted and transformed for use outside Firefox.
 
-
 ## Usage
 
 ### Import everything
@@ -10,13 +9,13 @@ Firefox `moz-*` web components, extracted and transformed for use outside Firefo
 Registers all components at once:
 
 ```js
-import 'acorn-web';
+import "acorn-web";
 ```
 
 ### Import a single component
 
 ```js
-import 'acorn-web/components/moz-button';
+import "acorn-web/components/moz-button";
 ```
 
 ### HTML
@@ -30,7 +29,10 @@ Components render with English strings by default — no setup required:
 
 <moz-toggle label="Dark mode"></moz-toggle>
 
-<moz-message-bar type="warning" message="This action cannot be undone."></moz-message-bar>
+<moz-message-bar
+  type="warning"
+  message="This action cannot be undone."
+></moz-message-bar>
 
 <moz-card>
   <span slot="header">Card title</span>
@@ -43,7 +45,7 @@ Components render with English strings by default — no setup required:
 Import shared Firefox design-system styles (tokens, resets, typography):
 
 ```js
-import 'acorn-web/styles/common-shared.css';
+import "acorn-web/styles/common-shared.css";
 ```
 
 ### Localization

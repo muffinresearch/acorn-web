@@ -11,9 +11,9 @@
 //     absolute URLs at bundle time, which work correctly inside Shadow DOM.
 //   - No emitFile: falls back to base64 data URI.
 
-import fs from 'node:fs';
-import path from 'node:path';
-import { transformSvgContent } from '../svg-transform.js';
+import fs from "node:fs";
+import path from "node:path";
+import { transformSvgContent } from "../svg-transform.js";
 
 /**
  * @param {import('../chrome-map-parser.js').ChromeMapResolver} resolver
@@ -24,35 +24,55 @@ export function createChromeUrlRewriter(resolver, opts = {}) {
   const { firefoxRoot, emitFile, mozPrefs = {} } = opts;
 
   return {
-    postcssPlugin: 'chrome-url-rewriter',
+    postcssPlugin: "chrome-url-rewriter",
 
     Declaration(decl, { result }) {
-      if (!decl.value.includes('chrome://') && !decl.value.includes('resource://')) {return;}
+      if (
+        !decl.value.includes("chrome://") &&
+        !decl.value.includes("resource://")
+      ) {
+        return;
+      }
 
       const fileId = result.opts.from;
-      if (!fileId || fileId.startsWith('chrome://') || fileId.startsWith('resource://')) {return;}
+      if (
+        !fileId ||
+        fileId.startsWith("chrome://") ||
+        fileId.startsWith("resource://")
+      ) {
+        return;
+      }
 
-      const replaced = rewriteUrls(decl.value, url => {
+      const replaced = rewriteUrls(decl.value, (url) => {
         // Strip fragment/query before lookup, re-append after (e.g. rating-star.svg#empty)
         const sepIdx = url.search(/[?#]/);
         const base = sepIdx >= 0 ? url.slice(0, sepIdx) : url;
-        const suffix = sepIdx >= 0 ? url.slice(sepIdx) : '';
+        const suffix = sepIdx >= 0 ? url.slice(sepIdx) : "";
 
         const resolved = resolver.resolveUrl(base);
         if (!resolved) {
           if (resolver.isInternalUrl(base)) {
-            throw new Error(`chrome-resolver: no mapping for ${url} in ${fileId}`);
+            throw new Error(
+              `chrome-resolver: no mapping for ${url} in ${fileId}`
+            );
           }
           return null;
         }
 
-        const isSvg = resolved.toLowerCase().endsWith('.svg');
+        const isSvg = resolved.toLowerCase().endsWith(".svg");
 
         if (isSvg && emitFile) {
-          const svgContent = transformSvgContent(fs.readFileSync(resolved, 'utf8'), mozPrefs);
+          const svgContent = transformSvgContent(
+            fs.readFileSync(resolved, "utf8"),
+            mozPrefs
+          );
           const basename = path.basename(resolved);
           const fileName = `assets/icons/${basename}`;
-          const referenceId = emitFile({ type: 'asset', fileName, source: svgContent });
+          const referenceId = emitFile({
+            type: "asset",
+            fileName,
+            source: svgContent,
+          });
 
           if (firefoxRoot) {
             // Standalone CSS: compute a relative path from the CSS file's OUTPUT location
@@ -60,7 +80,8 @@ export function createChromeUrlRewriter(resolver, opts = {}) {
             // dist at assets/a/b/c.css; icons are emitted flat to assets/icons/.
             const cssRelFromFirefox = path.relative(firefoxRoot, fileId);
             const cssOutputDir = `assets/${path.dirname(cssRelFromFirefox)}`;
-            const relToSvg = './' + path.relative(cssOutputDir, fileName).replace(/\\/g, '/');
+            const relToSvg =
+              "./" + path.relative(cssOutputDir, fileName).replace(/\\/g, "/");
             return relToSvg + suffix;
           } else {
             // CSS-in-JS: return a placeholder that css-inline.js replaces with
@@ -71,16 +92,25 @@ export function createChromeUrlRewriter(resolver, opts = {}) {
 
         if (isSvg && !emitFile) {
           // Fallback: no Rollup context available, inline as base64.
-          const svgContent = transformSvgContent(fs.readFileSync(resolved, 'utf8'), mozPrefs);
-          const b64 = Buffer.from(svgContent).toString('base64');
+          const svgContent = transformSvgContent(
+            fs.readFileSync(resolved, "utf8"),
+            mozPrefs
+          );
+          const b64 = Buffer.from(svgContent).toString("base64");
           return `data:image/svg+xml;base64,${b64}${suffix}`;
         }
 
         // Non-SVG chrome:// url() — use source-relative path as best effort.
-        return './' + path.relative(path.dirname(fileId), resolved).replace(/\\/g, '/') + suffix;
+        return (
+          "./" +
+          path.relative(path.dirname(fileId), resolved).replace(/\\/g, "/") +
+          suffix
+        );
       });
 
-      if (replaced !== decl.value) {decl.value = replaced;}
+      if (replaced !== decl.value) {
+        decl.value = replaced;
+      }
     },
   };
 }
@@ -93,24 +123,34 @@ export function createChromeUrlRewriter(resolver, opts = {}) {
  * @returns {string}
  */
 function rewriteUrls(value, replacer) {
-  let result = '';
+  let result = "";
   let i = 0;
 
   while (i < value.length) {
-    const urlIdx = value.indexOf('url(', i);
-    if (urlIdx === -1) { result += value.slice(i); break; }
+    const urlIdx = value.indexOf("url(", i);
+    if (urlIdx === -1) {
+      result += value.slice(i);
+      break;
+    }
 
     result += value.slice(i, urlIdx + 4); // up to and including 'url('
     i = urlIdx + 4;
 
     // skip whitespace
-    while (i < value.length && value[i] === ' ') { result += value[i++]; }
+    while (i < value.length && value[i] === " ") {
+      result += value[i++];
+    }
 
     const quote = value[i] === '"' || value[i] === "'" ? value[i] : null;
-    if (quote) {i++;}
+    if (quote) {
+      i++;
+    }
 
-    const urlEnd = quote ? value.indexOf(quote, i) : value.indexOf(')', i);
-    if (urlEnd === -1) { result += value.slice(i); break; }
+    const urlEnd = quote ? value.indexOf(quote, i) : value.indexOf(")", i);
+    if (urlEnd === -1) {
+      result += value.slice(i);
+      break;
+    }
 
     // For unquoted urls, trim trailing whitespace (e.g. url( foo.svg )) before the
     // resolver lookup. Preserve rawUrl so we can emit it unchanged if not replaced.
@@ -119,11 +159,17 @@ function rewriteUrls(value, replacer) {
     const rewritten = replacer(url);
 
     if (rewritten !== null) {
-      if (quote) {result += quote + rewritten + quote;}
-      else {result += rewritten;}
+      if (quote) {
+        result += quote + rewritten + quote;
+      } else {
+        result += rewritten;
+      }
     } else {
-      if (quote) {result += quote + rawUrl + quote;}
-      else {result += rawUrl;}
+      if (quote) {
+        result += quote + rawUrl + quote;
+      } else {
+        result += rawUrl;
+      }
     }
     i = urlEnd + (quote ? 1 : 0); // skip closing quote; ')' is still ahead
   }

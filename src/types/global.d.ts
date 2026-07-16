@@ -3,7 +3,7 @@
 // These don't exist in lib.dom.d.ts because they're privileged Gecko APIs,
 // not standard web platform APIs.
 
-import type { DOMLocalization } from '@fluent/dom';
+import type { DOMLocalization } from "@fluent/dom";
 
 export {};
 

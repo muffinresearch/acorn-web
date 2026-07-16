@@ -8,9 +8,9 @@
 //                            @import URL to a relative path (used for standalone CSS files,
 //                            mirroring what the Rust tool did via its dependency graph)
 
-import fs from 'node:fs';
-import path from 'node:path';
-import postcss from 'postcss';
+import fs from "node:fs";
+import path from "node:path";
+import postcss from "postcss";
 
 /**
  * Inline mode: recursively reads and inlines chrome:// `@import` content.
@@ -22,34 +22,54 @@ import postcss from 'postcss';
  * @param {Set<string>} [seen]
  * @returns {{ code: string, watchFiles: string[] }}
  */
-export function inlineChromeAtImports(css, fromPath, resolver, seen = new Set([fromPath])) {
+export function inlineChromeAtImports(
+  css,
+  fromPath,
+  resolver,
+  seen = new Set([fromPath])
+) {
   const root = postcss.parse(css, { from: fromPath });
   const watchFiles = [];
 
   const toProcess = [];
-  root.walkAtRules('import', atRule => {
+  root.walkAtRules("import", (atRule) => {
     const url = extractImportUrl(atRule.params);
-    if (url && resolver.isInternalUrl(url)) {toProcess.push({ atRule, url });}
+    if (url && resolver.isInternalUrl(url)) {
+      toProcess.push({ atRule, url });
+    }
   });
 
-  if (toProcess.length === 0) {return { code: css, watchFiles };}
+  if (toProcess.length === 0) {
+    return { code: css, watchFiles };
+  }
 
   for (const { atRule, url } of toProcess) {
     const resolvedPath = resolver.resolveUrl(url);
-    if (!resolvedPath) {throw new Error(`chrome-resolver: no mapping for ${url} imported from ${fromPath}`);}
-    if (seen.has(resolvedPath)) {continue;}
+    if (!resolvedPath) {
+      throw new Error(
+        `chrome-resolver: no mapping for ${url} imported from ${fromPath}`
+      );
+    }
+    if (seen.has(resolvedPath)) {
+      continue;
+    }
 
     seen.add(resolvedPath);
     watchFiles.push(resolvedPath);
 
-    const content = fs.readFileSync(resolvedPath, 'utf8');
+    const content = fs.readFileSync(resolvedPath, "utf8");
     // Share `seen` (already mutated above) — no copy needed since we added before recursing.
     const { code: inlinedCode, watchFiles: childWatch } = inlineChromeAtImports(
-      content, resolvedPath, resolver, seen
+      content,
+      resolvedPath,
+      resolver,
+      seen
     );
     watchFiles.push(...childWatch);
 
-    atRule.replaceWith(...postcss.parse(inlinedCode, { from: resolvedPath }).nodes);
+    atRule.replaceWith(
+      ...postcss.parse(inlinedCode, { from: resolvedPath }).nodes
+    );
   }
 
   return { code: root.toString(), watchFiles };
@@ -69,37 +89,69 @@ export function inlineChromeAtImports(css, fromPath, resolver, seen = new Set([f
  * @param {Set<string>} [seen]
  * @returns {string}
  */
-export function emitAndRewriteChromeAtImports(css, fromPath, firefoxRoot, resolver, emitFile, processor, seen = new Set([fromPath])) {
+export function emitAndRewriteChromeAtImports(
+  css,
+  fromPath,
+  firefoxRoot,
+  resolver,
+  emitFile,
+  processor,
+  seen = new Set([fromPath])
+) {
   const root = postcss.parse(css, { from: fromPath });
 
   const toProcess = [];
-  root.walkAtRules('import', atRule => {
+  root.walkAtRules("import", (atRule) => {
     const url = extractImportUrl(atRule.params);
-    if (url && resolver.isInternalUrl(url)) {toProcess.push({ atRule, url });}
+    if (url && resolver.isInternalUrl(url)) {
+      toProcess.push({ atRule, url });
+    }
   });
 
-  if (toProcess.length === 0) {return css;}
+  if (toProcess.length === 0) {
+    return css;
+  }
 
   for (const { atRule, url } of toProcess) {
     const resolvedPath = resolver.resolveUrl(url);
-    if (!resolvedPath) {throw new Error(`chrome-resolver: no mapping for ${url} imported from ${fromPath}`);}
-    if (seen.has(resolvedPath)) {continue;}
+    if (!resolvedPath) {
+      throw new Error(
+        `chrome-resolver: no mapping for ${url} imported from ${fromPath}`
+      );
+    }
+    if (seen.has(resolvedPath)) {
+      continue;
+    }
     seen.add(resolvedPath);
 
     // Recursively process the referenced CSS (it may itself have chrome:// @imports / url()s).
     // Share `seen` (already mutated above) — no copy needed since we added before recursing.
-    const content = fs.readFileSync(resolvedPath, 'utf8');
-    const rewritten = emitAndRewriteChromeAtImports(content, resolvedPath, firefoxRoot, resolver, emitFile, processor, seen);
+    const content = fs.readFileSync(resolvedPath, "utf8");
+    const rewritten = emitAndRewriteChromeAtImports(
+      content,
+      resolvedPath,
+      firefoxRoot,
+      resolver,
+      emitFile,
+      processor,
+      seen
+    );
     const processed = processor.process(rewritten, { from: resolvedPath }).css;
 
     // Emit at assets/{path-relative-to-firefoxRoot}, mirroring the source structure
-    const depRel = path.relative(firefoxRoot, resolvedPath).replace(/\\/g, '/');
-    emitFile({ type: 'asset', fileName: `assets/${depRel}`, source: processed });
+    const depRel = path.relative(firefoxRoot, resolvedPath).replace(/\\/g, "/");
+    emitFile({
+      type: "asset",
+      fileName: `assets/${depRel}`,
+      source: processed,
+    });
 
     // Rewrite @import to a relative path between the two output locations.
     // Source-relative == output-relative because both files sit under the same firefoxRoot
     // prefix that maps to assets/ — the prefix cancels in path.relative().
-    const relPath = './' + path.relative(path.dirname(fromPath), resolvedPath).replace(/\\/g, '/');
+    const relPath =
+      "./" +
+      path.relative(path.dirname(fromPath), resolvedPath).replace(/\\/g, "/");
     atRule.params = `"${relPath}"`;
   }
 
@@ -114,11 +166,13 @@ export function emitAndRewriteChromeAtImports(css, fromPath, firefoxRoot, resolv
  */
 function extractImportUrl(params) {
   const trimmed = params.trim();
-  if (trimmed.startsWith('url(')) {
-    const closeIdx = trimmed.indexOf(')');
-    if (closeIdx === -1) {return null;}
+  if (trimmed.startsWith("url(")) {
+    const closeIdx = trimmed.indexOf(")");
+    if (closeIdx === -1) {
+      return null;
+    }
     const inner = trimmed.slice(4, closeIdx).trim();
-    return inner.replace(/^['"]|['"]$/g, '') || null;
+    return inner.replace(/^['"]|['"]$/g, "") || null;
   }
   if (trimmed.startsWith('"')) {
     const closeIdx = trimmed.indexOf('"', 1);

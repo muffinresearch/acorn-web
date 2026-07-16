@@ -10,7 +10,9 @@
  */
 export function makeDeduplicatedEmitFile(rawEmitFile, cache) {
   return (opts) => {
-    if (cache.has(opts.fileName)) {return cache.get(opts.fileName);}
+    if (cache.has(opts.fileName)) {
+      return cache.get(opts.fileName);
+    }
     const ref = rawEmitFile(opts);
     cache.set(opts.fileName, ref);
     return ref;
@@ -27,5 +29,7 @@ export function* walkParse5(node) {
   yield node;
   // @ts-expect-error not every node in the union has childNodes (text/comment don't) —
   // ?? [] already handles that at runtime.
-  for (const child of node.childNodes ?? []) {yield* walkParse5(child);}
+  for (const child of node.childNodes ?? []) {
+    yield* walkParse5(child);
+  }
 }

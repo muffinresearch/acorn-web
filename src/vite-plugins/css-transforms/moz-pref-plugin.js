@@ -9,11 +9,13 @@
  */
 export function createMozPrefPlugin(mozPrefs) {
   return {
-    postcssPlugin: 'moz-pref-strip',
+    postcssPlugin: "moz-pref-strip",
     AtRule: {
       media(atRule) {
         const match = atRule.params.match(/-moz-pref\("([^"]+)"\)/);
-        if (!match) {return;}
+        if (!match) {
+          return;
+        }
         const enabled = mozPrefs[match[1]] ?? false;
         if (enabled) {
           atRule.replaceWith(...atRule.nodes);

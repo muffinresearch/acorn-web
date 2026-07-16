@@ -8,7 +8,8 @@
  */
 export function makeResolverStub(map) {
   return {
-    isInternalUrl: (url) => url.startsWith('chrome://') || url.startsWith('resource://'),
+    isInternalUrl: (url) =>
+      url.startsWith("chrome://") || url.startsWith("resource://"),
     resolveUrl: (url) => map[url] ?? null,
   };
 }

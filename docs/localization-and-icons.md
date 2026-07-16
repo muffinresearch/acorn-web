@@ -34,7 +34,7 @@ Duplicate lines are skipped so running the transform twice is safe.
   calls entirely. Components no longer auto-load their own localization outside
   Firefox.
 - **`guardDocumentL10n`** wraps `document.l10n.*` expression statements in `if
-  (document.l10n) { ... }`. When no localization is configured, the component
+(document.l10n) { ... }`. When no localization is configured, the component
   falls back to the English strings already present in its markup rather than
   throwing.
 

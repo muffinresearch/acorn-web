@@ -4,11 +4,11 @@
 //
 // Ports the logic from src/transform/markdown.rs and src/pipeline/docs.rs.
 
-import path from 'node:path';
-import fs from 'node:fs';
-import { glob } from 'glob';
+import path from "node:path";
+import fs from "node:fs";
+import { glob } from "glob";
 
-const FTL_DIR = 'toolkit/locales/en-US/toolkit/global';
+const FTL_DIR = "toolkit/locales/en-US/toolkit/global";
 
 /**
  * Loads and concatenates all moz*.ftl files from the Firefox locale directory.
@@ -18,11 +18,15 @@ const FTL_DIR = 'toolkit/locales/en-US/toolkit/global';
  */
 function loadAllMozFtl(firefoxRoot) {
   const dir = path.join(firefoxRoot, FTL_DIR);
-  if (!fs.existsSync(dir)) {return '';}
-  const files = fs.readdirSync(dir).filter(f => f.startsWith('moz') && f.endsWith('.ftl'));
+  if (!fs.existsSync(dir)) {
+    return "";
+  }
+  const files = fs
+    .readdirSync(dir)
+    .filter((f) => f.startsWith("moz") && f.endsWith(".ftl"));
   return files
-    .map(f => fs.readFileSync(path.join(dir, f), 'utf8').trim())
-    .join('\n\n');
+    .map((f) => fs.readFileSync(path.join(dir, f), "utf8").trim())
+    .join("\n\n");
 }
 
 /**
@@ -33,12 +37,12 @@ function loadAllMozFtl(firefoxRoot) {
  * @returns {string}
  */
 export function titleForComponentReadme(componentFolder) {
-  const stripped = componentFolder.replace(/^moz-/, '');
+  const stripped = componentFolder.replace(/^moz-/, "");
   const words = stripped
-    .split('-')
+    .split("-")
     .filter(Boolean)
-    .map(w => w[0].toUpperCase() + w.slice(1));
-  return `UI Widgets/${words.join(' ')}/README`;
+    .map((w) => w[0].toUpperCase() + w.slice(1));
+  return `UI Widgets/${words.join(" ")}/README`;
 }
 
 /**
@@ -48,14 +52,12 @@ export function titleForComponentReadme(componentFolder) {
  * @returns {string}
  */
 export function titleForGlobalDoc(filename) {
-  const name = filename
-    .replace(/^README\./, '')
-    .replace(/\.stories\.md$/, '');
+  const name = filename.replace(/^README\./, "").replace(/\.stories\.md$/, "");
   const words = name
     .split(/[-_.]/)
     .filter(Boolean)
-    .map(w => w[0].toUpperCase() + w.slice(1));
-  return `Docs/${words.join(' ')}`;
+    .map((w) => w[0].toUpperCase() + w.slice(1));
+  return `Docs/${words.join(" ")}`;
 }
 
 /**
@@ -66,19 +68,22 @@ export function titleForGlobalDoc(filename) {
  * @returns {string}
  */
 export function replaceStoryBlocks(content) {
-  const lines = content.split('\n');
+  const lines = content.split("\n");
   const result = [];
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
     const trimmed = line.trimStart();
-    if (trimmed.startsWith('```html story') || trimmed.startsWith('```js story')) {
+    if (
+      trimmed.startsWith("```html story") ||
+      trimmed.startsWith("```js story")
+    ) {
       const fenceIndent = line.length - trimmed.length;
       i++;
       const inner = [];
       while (i < lines.length) {
         const innerLine = lines[i];
-        if (innerLine.trim() === '```') {
+        if (innerLine.trim() === "```") {
           i++;
           break;
         }
@@ -87,7 +92,7 @@ export function replaceStoryBlocks(content) {
       }
       // Strip common leading whitespace
       const minIndent = inner
-        .filter(l => l.trim().length > 0)
+        .filter((l) => l.trim().length > 0)
         .reduce((min, l) => {
           const indent = l.length - l.trimStart().length;
           return Math.min(min, indent);
@@ -95,26 +100,28 @@ export function replaceStoryBlocks(content) {
       const strip = Math.max(isFinite(minIndent) ? minIndent : 0, fenceIndent);
       // Wrap in a canvas-background div so components render against the expected
       // Firefox in-content page background rather than Storybook's white docs page.
-      result.push('<div style={{ background: "var(--background-color-canvas)", padding: "16px", borderRadius: "4px", marginBlock: "16px" }}>');
+      result.push(
+        '<div style={{ background: "var(--background-color-canvas)", padding: "16px", borderRadius: "4px", marginBlock: "16px" }}>'
+      );
       for (const innerLine of inner) {
         if (innerLine.trim().length === 0) {
-          result.push('');
+          result.push("");
         } else {
           // Rewrite HTML attributes to JSX equivalents for the unwrapped live blocks.
           // class="..." → className="..." and for="..." → htmlFor="..."
           let out = innerLine.slice(Math.min(strip, innerLine.length));
-          out = out.replace(/\bclass=/g, 'className=');
-          out = out.replace(/\bfor=/g, 'htmlFor=');
+          out = out.replace(/\bclass=/g, "className=");
+          out = out.replace(/\bfor=/g, "htmlFor=");
           result.push(out);
         }
       }
-      result.push('</div>');
+      result.push("</div>");
     } else {
       result.push(line);
       i++;
     }
   }
-  return result.join('\n');
+  return result.join("\n");
 }
 
 /**
@@ -134,7 +141,7 @@ export function transformStoriesMd(content, title, resolver, ftlContent) {
         if (fsPath) {
           const basename = path.basename(fsPath);
           // Icons from global skin go to assets/icons/
-          if (url.includes('/skin/icons/') || fsPath.endsWith('.svg')) {
+          if (url.includes("/skin/icons/") || fsPath.endsWith(".svg")) {
             return `/assets/icons/${basename}`;
           }
         }
@@ -151,12 +158,12 @@ export function transformStoriesMd(content, title, resolver, ftlContent) {
   // Step 3: Prepend MDX header with fluent parameter to preload FTL strings.
   // Escape for template literal injection: backslashes first, then backticks and ${.
   const escapedFtl = ftlContent
-    .replace(/\\/g, '\\\\')
-    .replace(/`/g, '\\`')
-    .replace(/\$\{/g, '\\${');
+    .replace(/\\/g, "\\\\")
+    .replace(/`/g, "\\`")
+    .replace(/\$\{/g, "\\${");
   const fluentParam = ftlContent
     ? ` parameters={{ fluent: \`${escapedFtl}\` }}`
-    : '';
+    : "";
   const header = `import { Meta } from "@storybook/addon-docs/blocks";\n\n<Meta title="${title}"${fluentParam} />\n\n`;
   return header + content;
 }
@@ -170,17 +177,23 @@ export function transformStoriesMd(content, title, resolver, ftlContent) {
  * }} opts
  * @returns {import('vite').Plugin}
  */
-export default function docs({ firefoxRoot, componentGlobs, docGlobs = [], chromeMapPath }) {
+export default function docs({
+  firefoxRoot,
+  componentGlobs,
+  docGlobs = [],
+  chromeMapPath,
+}) {
   /** @type {import('./chrome-map-parser.js').ChromeMapResolver | null} */
   let resolver = null;
-  let ftlContent = '';
+  let ftlContent = "";
 
   return {
-    name: 'firefox-docs',
+    name: "firefox-docs",
 
     async buildStart() {
       if (chromeMapPath) {
-        const { createChromeMapResolver } = await import('./chrome-map-parser.js');
+        const { createChromeMapResolver } =
+          await import("./chrome-map-parser.js");
         resolver = createChromeMapResolver(firefoxRoot, chromeMapPath);
       }
       ftlContent = loadAllMozFtl(firefoxRoot);
@@ -191,18 +204,23 @@ export default function docs({ firefoxRoot, componentGlobs, docGlobs = [], chrom
       for (const pattern of componentGlobs) {
         // Replace the file glob with README.stories.md pattern
         // e.g. "toolkit/content/widgets/moz-*/moz-*.mjs" → "toolkit/content/widgets/moz-*/README.stories.md"
-        const baseDir = pattern.split('*')[0]; // e.g. "toolkit/content/widgets/"
-        const readmePattern = baseDir + '*/README.stories.md';
-        const files = await glob(readmePattern, { cwd: firefoxRoot, absolute: true });
+        const baseDir = pattern.split("*")[0]; // e.g. "toolkit/content/widgets/"
+        const readmePattern = baseDir + "*/README.stories.md";
+        const files = await glob(readmePattern, {
+          cwd: firefoxRoot,
+          absolute: true,
+        });
 
         for (const file of files) {
           const componentFolder = path.basename(path.dirname(file));
-          if (!componentFolder.startsWith('moz-')) {continue;}
+          if (!componentFolder.startsWith("moz-")) {
+            continue;
+          }
           const title = titleForComponentReadme(componentFolder);
-          const content = fs.readFileSync(file, 'utf8');
+          const content = fs.readFileSync(file, "utf8");
           const mdx = transformStoriesMd(content, title, resolver, ftlContent);
           this.emitFile({
-            type: 'asset',
+            type: "asset",
             fileName: `components/${componentFolder}/README.mdx`,
             source: mdx,
           });
@@ -215,12 +233,12 @@ export default function docs({ firefoxRoot, componentGlobs, docGlobs = [], chrom
         for (const file of files) {
           const filename = path.basename(file);
           const title = titleForGlobalDoc(filename);
-          const content = fs.readFileSync(file, 'utf8');
+          const content = fs.readFileSync(file, "utf8");
           // Global docs don't render moz-* components so no FTL needed
-          const mdx = transformStoriesMd(content, title, resolver, '');
-          const outName = filename.replace('.stories.md', '.mdx');
+          const mdx = transformStoriesMd(content, title, resolver, "");
+          const outName = filename.replace(".stories.md", ".mdx");
           this.emitFile({
-            type: 'asset',
+            type: "asset",
             fileName: `docs/${outName}`,
             source: mdx,
           });

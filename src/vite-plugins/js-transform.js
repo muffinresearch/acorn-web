@@ -3,15 +3,22 @@
 // Sub-transforms run in order; img-to-acorn-icon runs before icon-template-import
 // so img tags are intact when parse5 processes them.
 
-import { createChromeMapResolver } from './chrome-map-parser.js';
-import { makeDeduplicatedEmitFile } from './utils.js';
-import { inlineCss } from './js-transforms/css-inline.js';
-import { transformImgToAcornIcon, ACORN_ICON_VIRTUAL } from './js-transforms/img-to-acorn-icon.js';
-import { transformIconTemplateImports } from './js-transforms/icon-template-import.js';
-import { guardCustomElements, removeMozXulStatements, guardDocumentL10n } from './js-transforms/guards.js';
-import { inlineCssIconProps } from './js-transforms/inline-css-icon-props.js';
-import { rewriteRemainingChromeUrls } from './js-transforms/rewrite-chrome-urls.js';
-import { injectStoriesFtl } from './js-transforms/stories-ftl-inject.js';
+import { createChromeMapResolver } from "./chrome-map-parser.js";
+import { makeDeduplicatedEmitFile } from "./utils.js";
+import { inlineCss } from "./js-transforms/css-inline.js";
+import {
+  transformImgToAcornIcon,
+  ACORN_ICON_VIRTUAL,
+} from "./js-transforms/img-to-acorn-icon.js";
+import { transformIconTemplateImports } from "./js-transforms/icon-template-import.js";
+import {
+  guardCustomElements,
+  removeMozXulStatements,
+  guardDocumentL10n,
+} from "./js-transforms/guards.js";
+import { inlineCssIconProps } from "./js-transforms/inline-css-icon-props.js";
+import { rewriteRemainingChromeUrls } from "./js-transforms/rewrite-chrome-urls.js";
+import { injectStoriesFtl } from "./js-transforms/stories-ftl-inject.js";
 
 const ACORN_ICON_SRC = `
 class AcornIcon extends HTMLElement {
@@ -68,7 +75,11 @@ if (!customElements.get("acorn-icon")) {
  * @param {{ firefoxRoot: string, chromeMapPath: string, mozPrefs?: Record<string, boolean> }} options
  * @returns {import('vite').Plugin}
  */
-export default function jsTransform({ firefoxRoot, chromeMapPath, mozPrefs = {} }) {
+export default function jsTransform({
+  firefoxRoot,
+  chromeMapPath,
+  mozPrefs = {},
+}) {
   /** @type {import('./chrome-map-parser.js').ChromeMapResolver | null} */
   let resolver = null;
 
@@ -78,7 +89,7 @@ export default function jsTransform({ firefoxRoot, chromeMapPath, mozPrefs = {} 
   const emittedAssets = new Map();
 
   return {
-    name: 'firefox-js-transform',
+    name: "firefox-js-transform",
 
     async buildStart() {
       resolver = createChromeMapResolver(firefoxRoot, chromeMapPath);
@@ -86,18 +97,29 @@ export default function jsTransform({ firefoxRoot, chromeMapPath, mozPrefs = {} 
     },
 
     resolveId(id) {
-      if (id === ACORN_ICON_VIRTUAL) {return '\0' + ACORN_ICON_VIRTUAL;}
+      if (id === ACORN_ICON_VIRTUAL) {
+        return "\0" + ACORN_ICON_VIRTUAL;
+      }
     },
 
     load(id) {
-      if (id === '\0' + ACORN_ICON_VIRTUAL) {return ACORN_ICON_SRC;}
+      if (id === "\0" + ACORN_ICON_VIRTUAL) {
+        return ACORN_ICON_SRC;
+      }
     },
 
     transform(code, id) {
-      if (!id.match(/\.[mc]?js(\?|$)/)) {return null;}
-      if (!resolver) {return null;}
+      if (!id.match(/\.[mc]?js(\?|$)/)) {
+        return null;
+      }
+      if (!resolver) {
+        return null;
+      }
 
-      const emitFile = makeDeduplicatedEmitFile(this.emitFile.bind(this), emittedAssets);
+      const emitFile = makeDeduplicatedEmitFile(
+        this.emitFile.bind(this),
+        emittedAssets
+      );
 
       let result = code;
 
@@ -106,7 +128,7 @@ export default function jsTransform({ firefoxRoot, chromeMapPath, mozPrefs = {} 
       // for it by localName at runtime.
       if (
         result.includes('.localName == "panel-list"') &&
-        !id.includes('panel-list/panel-list')
+        !id.includes("panel-list/panel-list")
       ) {
         result = 'import "../panel-list/panel-list.mjs";\n' + result;
       }
@@ -114,12 +136,25 @@ export default function jsTransform({ firefoxRoot, chromeMapPath, mozPrefs = {} 
       result = injectStoriesFtl(result, id, firefoxRoot);
       result = inlineCss(result, id, resolver, emitFile, mozPrefs);
       result = transformImgToAcornIcon(result);
-      result = transformIconTemplateImports(result, id, resolver, emitFile, mozPrefs);
+      result = transformIconTemplateImports(
+        result,
+        id,
+        resolver,
+        emitFile,
+        mozPrefs
+      );
       result = guardCustomElements(result);
       result = removeMozXulStatements(result);
       result = guardDocumentL10n(result);
       result = inlineCssIconProps(result);
-      result = rewriteRemainingChromeUrls(result, id, resolver, emitFile, firefoxRoot, mozPrefs);
+      result = rewriteRemainingChromeUrls(
+        result,
+        id,
+        resolver,
+        emitFile,
+        firefoxRoot,
+        mozPrefs
+      );
 
       return result === code ? null : { code: result, map: null };
     },

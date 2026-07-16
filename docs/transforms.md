@@ -22,11 +22,11 @@ The transforms run in this order for every `.mjs` / `.js` file:
    strings without any manual setup.
 
 2. **CSS inlining** (`js-transforms/css-inline.js`) — Finds `<link
-   rel="stylesheet">` tags inside `html` tagged templates and inlines them as
-   Lit `static styles = [...(Super.styles ?? []), css\`...\`]` class properties.
-   The inlined CSS is transformed (icon property + chrome URL rewrites) before
-   injection. A position-based class lookup builds the classBody→superClassName
-   map — `parentPath` walking is avoided due to recast limitations.
+rel="stylesheet">` tags inside `html` tagged templates and inlines them as
+   Lit `static styles = [...(Super.styles ?? []), css\`...\`]`class properties.
+The inlined CSS is transformed (icon property + chrome URL rewrites) before
+injection. A position-based class lookup builds the classBody→superClassName
+map —`parentPath` walking is avoided due to recast limitations.
 
 3. **img → acorn-icon** (`js-transforms/img-to-acorn-icon.js`) — Renames
    `<img>` to `<acorn-icon>` inside `html` templates and updates CSS selectors
@@ -44,11 +44,11 @@ The transforms run in this order for every `.mjs` / `.js` file:
 
 5. **Guards** (`js-transforms/guards.js`) — Three AST transforms:
    - Wraps `customElements.define("x", X)` in `if (!customElements.get("x"))
-     { ... }` so importing a component twice does not throw.
+{ ... }` so importing a component twice does not throw.
    - Removes `MozXULElement.insertFTLIfNeeded(...)` calls entirely (components
      no longer auto-load localization).
    - Wraps `document.l10n.*` expression statements in `if (document.l10n) {
-     ... }` so the component renders in English when no localization is
+... }` so the component renders in English when no localization is
      configured.
 
 6. **CSS icon props in templates** (`js-transforms/inline-css-icon-props.js`)

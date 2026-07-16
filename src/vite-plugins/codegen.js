@@ -4,8 +4,8 @@
 // buildInput() is called from vite.build.js before defineConfig() to build the Rollup input map.
 // The plugin's generateBundle hook emits a root index.mjs re-exporting all entries.
 
-import path from 'node:path';
-import { glob } from 'glob';
+import path from "node:path";
+import { glob } from "glob";
 
 /**
  * Resolves component glob patterns against firefoxRoot and returns a Rollup input map.
@@ -22,18 +22,25 @@ export async function buildInput({ firefoxRoot, componentGlobs }) {
   for (const pattern of componentGlobs) {
     const base = globBase(pattern);
     // Component files (exclude stories)
-    const files = await glob(pattern, { cwd: firefoxRoot, absolute: true, ignore: '**/*.stories.mjs' });
+    const files = await glob(pattern, {
+      cwd: firefoxRoot,
+      absolute: true,
+      ignore: "**/*.stories.mjs",
+    });
     for (const file of files) {
       const rel = path.relative(path.join(firefoxRoot, base), file);
-      const name = 'components/' + rel.replace(/\.[mc]?js$/, '');
+      const name = "components/" + rel.replace(/\.[mc]?js$/, "");
       input[name] = file;
     }
     // Stories files (separate entry points, not bundled with components)
-    const storiesPattern = pattern.replace(/\.mjs$/, '.stories.mjs');
-    const storiesFiles = await glob(storiesPattern, { cwd: firefoxRoot, absolute: true });
+    const storiesPattern = pattern.replace(/\.mjs$/, ".stories.mjs");
+    const storiesFiles = await glob(storiesPattern, {
+      cwd: firefoxRoot,
+      absolute: true,
+    });
     for (const file of storiesFiles) {
       const rel = path.relative(path.join(firefoxRoot, base), file);
-      const name = 'components/' + rel.replace(/\.[mc]?js$/, '');
+      const name = "components/" + rel.replace(/\.[mc]?js$/, "");
       input[name] = file;
     }
   }
@@ -48,18 +55,21 @@ export async function buildInput({ firefoxRoot, componentGlobs }) {
  * @returns {string}
  */
 function globBase(pattern) {
-  const parts = pattern.split('/');
-  const firstGlob = parts.findIndex(p => p.includes('*'));
-  return parts.slice(0, firstGlob).join('/') + '/';
+  const parts = pattern.split("/");
+  const firstGlob = parts.findIndex((p) => p.includes("*"));
+  return parts.slice(0, firstGlob).join("/") + "/";
 }
 
 /**
  * @param {{ componentGlobs: string[], firefoxRoot: string }} opts
  * @returns {import('vite').Plugin}
  */
-export default function codegen({ componentGlobs: _componentGlobs, firefoxRoot: _firefoxRoot }) {
+export default function codegen({
+  componentGlobs: _componentGlobs,
+  firefoxRoot: _firefoxRoot,
+}) {
   return {
-    name: 'firefox-codegen',
+    name: "firefox-codegen",
 
     generateBundle(_opts, bundle) {
       // NOTE: do NOT emit lit.all.mjs here. The Storybook alias in main.js
@@ -69,18 +79,23 @@ export default function codegen({ componentGlobs: _componentGlobs, firefoxRoot: 
       // instance to load (Firefox Lit 3.x alongside npm Lit 4.x) whenever a
       // module is fetched from that static URL instead of through Vite's pipeline.
       const entryFileNames = Object.entries(bundle)
-        .filter(([fileName, chunk]) => chunk.type === 'chunk' && chunk.isEntry && fileName.startsWith('components/'))
+        .filter(
+          ([fileName, chunk]) =>
+            chunk.type === "chunk" &&
+            chunk.isEntry &&
+            fileName.startsWith("components/")
+        )
         .map(([fileName]) => fileName)
         .sort();
 
       const exports = entryFileNames
-        .map(f => `export * from './${f}';`)
-        .join('\n');
+        .map((f) => `export * from './${f}';`)
+        .join("\n");
 
       this.emitFile({
-        type: 'asset',
-        fileName: 'index.mjs',
-        source: exports + '\n',
+        type: "asset",
+        fileName: "index.mjs",
+        source: exports + "\n",
       });
     },
   };

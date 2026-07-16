@@ -11,6 +11,11 @@
     "skipLibCheck": true,
     "resolveJsonModule": true
   },
-  "include": ["src/**/*.js", "src/types/**/*.d.ts", "vite.build.js", ".storybook/**/*.js"],
+  "include": [
+    "src/**/*.js",
+    "src/types/**/*.d.ts",
+    "vite.build.js",
+    ".storybook/**/*.js"
+  ],
   "exclude": ["dist", "node_modules"]
 }

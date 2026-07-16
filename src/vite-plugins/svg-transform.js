@@ -19,7 +19,7 @@
 export function applySvgContextFill(source) {
   return source
     .replace(/fill="context-fill[^"]*"/g, 'fill="black"')
-    .replace(/\s*fill-opacity="context-fill-opacity"/g, '');
+    .replace(/\s*fill-opacity="context-fill-opacity"/g, "");
 }
 
 /**
@@ -31,7 +31,9 @@ export function applySvgContextFill(source) {
  * @returns {string}
  */
 export function stripMozPref(content, prefs) {
-  if (!content.includes('-moz-pref')) {return content;}
+  if (!content.includes("-moz-pref")) {
+    return content;
+  }
 
   const re = /@media\s+-moz-pref\("([^"]+)"\)\s*\{/g;
   /** @type {Array<{start: number, end: number, replacement: string}>} */
@@ -46,14 +48,21 @@ export function stripMozPref(content, prefs) {
     let depth = 1;
     let i = contentStart;
     while (i < content.length && depth > 0) {
-      if (content[i] === '{') {depth++;}
-      else if (content[i] === '}') {depth--;}
+      if (content[i] === "{") {
+        depth++;
+      } else if (content[i] === "}") {
+        depth--;
+      }
       i++;
     }
 
     const blockContent = content.slice(contentStart, i - 1);
     const enabled = prefs[prefName] ?? false;
-    replacements.push({ start: blockStart, end: i, replacement: enabled ? blockContent : '' });
+    replacements.push({
+      start: blockStart,
+      end: i,
+      replacement: enabled ? blockContent : "",
+    });
   }
 
   // Apply in reverse so earlier indices stay valid after each splice
@@ -82,11 +91,15 @@ export function transformSvgContent(source, prefs = {}) {
  */
 export default function svgTransform({ mozPrefs = {} } = {}) {
   return {
-    name: 'firefox-svg-transform',
+    name: "firefox-svg-transform",
 
     transform(code, id) {
-      if (!id.match(/\.svg(\?|$)/)) {return null;}
-      if (!code.includes('context-fill') && !code.includes('-moz-pref')) {return null;}
+      if (!id.match(/\.svg(\?|$)/)) {
+        return null;
+      }
+      if (!code.includes("context-fill") && !code.includes("-moz-pref")) {
+        return null;
+      }
       return { code: transformSvgContent(code, mozPrefs), map: null };
     },
   };
