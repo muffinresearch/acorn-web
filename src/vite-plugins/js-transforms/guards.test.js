@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   guardCustomElements,
   guardDocumentL10n,
+  guardPrivilegedGlobalAccess,
   removeMozXulStatements,
 } from "./guards.js";
 
@@ -72,5 +73,24 @@ describe("guardDocumentL10n", () => {
   it("leaves code unchanged when there is no document.l10n call", () => {
     const code = "const x = 42;\n";
     expect(guardDocumentL10n(code)).toBe(code);
+  });
+});
+
+describe("guardPrivilegedGlobalAccess", () => {
+  it("wraps Cu.isInAutomation in a typeof guard", () => {
+    // Cu (Components.utils) only exists in Firefox chrome. moz-input-folder.mjs
+    // checks Cu.isInAutomation from a passive property-changed callback, so this
+    // throws a ReferenceError just from setting `value` — no user interaction,
+    // no file-picker click, required to trigger it.
+    const code = `if (Cu.isInAutomation && path?.includes("/")) {\n  warn();\n}`;
+    const result = guardPrivilegedGlobalAccess(code);
+    expect(result).toBe(
+      'if (typeof Cu !== "undefined" && Cu.isInAutomation && path?.includes("/")) {\n  warn();\n}'
+    );
+  });
+
+  it("leaves code unchanged when there is no privileged global access", () => {
+    const code = "const x = 42;";
+    expect(guardPrivilegedGlobalAccess(code)).toBe(code);
   });
 });

@@ -295,7 +295,9 @@ function escapeForTemplateLiteral(str) {
  * @param {string | null} superClass
  */
 function buildStylesProp(cssContent, superClass) {
-  const PLACEHOLDER_RE = /__ROLLUP_FILE_URL_(\w+)__/g;
+  // Non-greedy — Rollup reference IDs aren't guaranteed to be \w-only (e.g. can
+  // contain $), so matching up to the next `__` is more robust than \w+.
+  const PLACEHOLDER_RE = /__ROLLUP_FILE_URL_(.+?)__/g;
   const parts = cssContent.split(PLACEHOLDER_RE);
 
   let cssExpr;

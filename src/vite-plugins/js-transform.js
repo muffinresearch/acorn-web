@@ -15,6 +15,7 @@ import {
   guardCustomElements,
   removeMozXulStatements,
   guardDocumentL10n,
+  guardPrivilegedGlobalAccess,
 } from "./js-transforms/guards.js";
 import { inlineCssIconProps } from "./js-transforms/inline-css-icon-props.js";
 import { rewriteRemainingChromeUrls } from "./js-transforms/rewrite-chrome-urls.js";
@@ -146,6 +147,7 @@ export default function jsTransform({
       result = guardCustomElements(result);
       result = removeMozXulStatements(result);
       result = guardDocumentL10n(result);
+      result = guardPrivilegedGlobalAccess(result);
       result = inlineCssIconProps(result);
       result = rewriteRemainingChromeUrls(
         result,

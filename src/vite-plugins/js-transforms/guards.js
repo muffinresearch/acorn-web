@@ -183,3 +183,50 @@ function isDocumentL10nCall(node) {
     object.property.name === "l10n"
   );
 }
+
+// Components.utils — a privileged Gecko global that only exists in Firefox chrome.
+const PRIVILEGED_GLOBALS = ["Cu"];
+
+/**
+ * Wraps bare `Cu.<member>` expressions in a typeof guard, so reading one (e.g.
+ * `Cu.isInAutomation` as a boolean condition) doesn't throw a ReferenceError
+ * outside Firefox chrome. Firefox source sometimes guards other privileged
+ * globals the same way (see moz-input-folder.mjs's own `typeof Services !==
+ * "undefined"` check for the same purpose) but doesn't consistently apply it —
+ * this fills that gap generically rather than special-casing components.
+ * @param {string} code
+ * @returns {string}
+ */
+export function guardPrivilegedGlobalAccess(code) {
+  if (!PRIVILEGED_GLOBALS.some((name) => code.includes(`${name}.`))) {
+    return code;
+  }
+  const ast = recast.parse(code, { parser });
+  let changed = false;
+
+  recast.visit(ast, {
+    visitMemberExpression(path) {
+      const { node } = path;
+      if (
+        node.object.type !== "Identifier" ||
+        !PRIVILEGED_GLOBALS.includes(node.object.name)
+      ) {
+        return this.traverse(path);
+      }
+      const guarded = b.logicalExpression(
+        "&&",
+        b.binaryExpression(
+          "!==",
+          b.unaryExpression("typeof", b.identifier(node.object.name)),
+          b.stringLiteral("undefined")
+        ),
+        node
+      );
+      path.replace(guarded);
+      changed = true;
+      return false;
+    },
+  });
+
+  return changed ? recast.print(ast).code : code;
+}

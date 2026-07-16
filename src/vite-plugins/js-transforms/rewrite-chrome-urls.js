@@ -5,8 +5,13 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import postcss from "postcss";
 import { noMappingMessage } from "../chrome-map-parser.js";
 import { transformSvgContent } from "../svg-transform.js";
+import iconPropertyPlugin from "../css-transforms/icon-property-transform.js";
+import { createChromeUrlRewriter } from "../css-transforms/chrome-url-rewriter.js";
+import { createMozPrefPlugin } from "../css-transforms/moz-pref-plugin.js";
+import { emitAndRewriteChromeAtImports } from "../css-transforms/chrome-import-inliner.js";
 
 /**
  * @param {string} code
@@ -103,7 +108,31 @@ export function rewriteRemainingChromeUrls(
         // Emit CSS as an asset and replace the surrounding string literal with
         // import.meta.ROLLUP_FILE_URL_<id>. Rollup resolves this to a proper
         // relative URL at bundle time, so link.href resolves correctly at runtime.
-        const source = fs.readFileSync(resolved, "utf8");
+        let source = fs.readFileSync(resolved, "utf8");
+        if (firefoxRoot) {
+          // Run the same pipeline standalone stylesheets get in css-transform.js:
+          // resolve/emit nested chrome:// @imports, then icon-property + url() rewriting.
+          // Without this, a file like panel-list.css keeps its own unresolved
+          // `@import url("chrome://...")`, which the browser then blocks loading.
+          const processor = postcss([
+            createMozPrefPlugin(mozPrefs),
+            iconPropertyPlugin,
+            createChromeUrlRewriter(resolver, {
+              firefoxRoot,
+              emitFile,
+              mozPrefs,
+            }),
+          ]);
+          const withImports = emitAndRewriteChromeAtImports(
+            source,
+            resolved,
+            firefoxRoot,
+            resolver,
+            emitFile,
+            processor
+          );
+          source = processor.process(withImports, { from: resolved }).css;
+        }
         // Use a path that mirrors the Firefox source tree to avoid collisions between
         // CSS files with the same basename from different directories.
         const cssFileName = firefoxRoot

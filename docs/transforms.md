@@ -58,10 +58,14 @@ map —`parentPath` walking is avoided due to recast limitations.
 
 7. **Remaining chrome URL rewrite** (`js-transforms/rewrite-chrome-urls.js`) —
    A final linear scan for any `chrome://` or `resource://` URLs still present
-   in string literals or CSS-in-JS after earlier passes. SVGs are emitted as
-   assets and replaced with `import.meta.ROLLUP_FILE_URL_*`; CSS files are
-   emitted and replaced with relative paths; unresolvable URLs are left in
-   place with a console warning.
+   in string literals or CSS-in-JS after earlier passes (e.g. a stylesheet
+   path assigned to a variable rather than used as a literal `<link href="...">`,
+   as in `panel-list.mjs`). SVGs are emitted as assets and replaced with
+   `import.meta.ROLLUP_FILE_URL_*`; CSS files are run through the same
+   `@import`/icon-property/`url()` transform pipeline standalone stylesheets
+   get (so a nested `@import url("chrome://...")` inside the referenced CSS
+   resolves too) before being emitted and replaced with relative paths;
+   unresolvable URLs are left in place with a console warning.
 
 ### Virtual module
 

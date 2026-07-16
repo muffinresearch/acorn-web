@@ -4,9 +4,14 @@
 // rewriteRemainingChromeUrls is the current equivalent — the final sweep that replaces
 // any chrome:// / resource:// URL left in JS source after the AST-based transforms.
 
-import { describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { rewriteRemainingChromeUrls } from "./rewrite-chrome-urls.js";
 import { makeResolverStub } from "../test-helpers.js";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("rewriteRemainingChromeUrls", () => {
   it("replaces a chrome:// URL in a string literal with a relative path", () => {
@@ -71,5 +76,55 @@ describe("rewriteRemainingChromeUrls", () => {
     );
     expect(result).toContain("#full");
     expect(result).not.toContain("chrome://");
+  });
+
+  it("resolves a nested chrome:// @import inside a CSS file emitted as a dist asset", () => {
+    // panel-list.mjs assigns its stylesheet URL to a variable (`let cssPath = "chrome://...";`)
+    // rather than using it directly in a <link href="..."> literal, so it's handled by this
+    // final sweep rather than css-inline.js. The referenced panel-list.css itself starts with
+    // `@import url("chrome://global/content/elements/panel-list.tokens.css");` — without
+    // running the imported CSS through the same @import-resolving pipeline standalone
+    // stylesheets get, that nested chrome:// URL is emitted to dist verbatim and the browser
+    // blocks loading it.
+    const cssPath =
+      "/fake/firefox/toolkit/content/widgets/panel-list/panel-list.css";
+    const tokensPath =
+      "/fake/firefox/toolkit/content/widgets/panel-list/panel-list.tokens.css";
+    vi.spyOn(fs, "readFileSync").mockImplementation((filePath) => {
+      if (filePath === cssPath) {
+        return '@import url("chrome://global/content/elements/panel-list.tokens.css");\n.panel-list { color: red; }';
+      }
+      if (filePath === tokensPath) {
+        return ":root { --panel-background: white; }";
+      }
+      throw new Error(`unexpected readFileSync: ${filePath}`);
+    });
+    const resolver = makeResolverStub({
+      "chrome://global/content/elements/panel-list.css": cssPath,
+      "chrome://global/content/elements/panel-list.tokens.css": tokensPath,
+    });
+    /** @type {Array<{ fileName: string, source: string }>} */
+    const emitted = [];
+    const emitFile = (opts) => {
+      emitted.push(opts);
+      return "ref1";
+    };
+    const code = `let cssPath = "chrome://global/content/elements/panel-list.css";`;
+
+    const result = rewriteRemainingChromeUrls(
+      code,
+      "/fake/firefox/dist/components/panel-list/panel-list.mjs",
+      resolver,
+      emitFile,
+      "/fake/firefox"
+    );
+
+    expect(result).not.toContain("chrome://");
+    expect(result).toContain("import.meta.ROLLUP_FILE_URL_ref1");
+
+    const panelListCall = emitted.find((opts) =>
+      opts.fileName.endsWith("panel-list.css")
+    );
+    expect(panelListCall?.source).not.toContain("chrome://");
   });
 });
