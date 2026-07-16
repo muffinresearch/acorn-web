@@ -14,6 +14,7 @@ import { makeResolverStub } from "../test-helpers.js";
 const FIREFOX_ROOT = "/fake/firefox";
 const CSS_FILE = "/fake/firefox/toolkit/widgets/moz-x.css";
 const SVG_FILE = "/fake/firefox/toolkit/skin/icon.svg";
+const PNG_FILE = "/fake/firefox/browser/branding/unofficial/content/logo.png";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -36,6 +37,26 @@ describe("createChromeUrlRewriter", () => {
     const result = postcss([plugin]).process(css, { from: CSS_FILE }).css;
     expect(result).not.toContain("chrome://");
     expect(result).toContain("icons/icon.svg");
+  });
+
+  it("emits a non-SVG chrome:// asset (CSS-in-JS mode) instead of a bare relative path", () => {
+    // No firefoxRoot — this is the CSS-in-JS mode css-inline.js uses. The
+    // referenced file (e.g. browser/branding/) is often outside the extraction
+    // scope, so a relative path from the source file's location would 404;
+    // the asset has to be emitted and referenced via a Rollup placeholder.
+    vi.spyOn(fs, "readFileSync").mockReturnValue(Buffer.from("fake-png-bytes"));
+    const resolver = makeResolverStub({
+      "chrome://branding/content/logo.png": PNG_FILE,
+    });
+    const emitFile = vi.fn(() => "ref123");
+    const plugin = createChromeUrlRewriter(resolver, { emitFile });
+    const css = `.logo { background: url("chrome://branding/content/logo.png"); }`;
+    const result = postcss([plugin]).process(css, { from: CSS_FILE }).css;
+    expect(result).toContain("__ROLLUP_FILE_URL_ref123__");
+    expect(result).not.toContain("chrome://");
+    expect(emitFile).toHaveBeenCalledWith(
+      expect.objectContaining({ fileName: "assets/icons/logo.png" })
+    );
   });
 
   it("leaves CSS with no chrome:// or resource:// URLs unchanged", () => {
