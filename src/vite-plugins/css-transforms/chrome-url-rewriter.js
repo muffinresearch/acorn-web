@@ -13,6 +13,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { noMappingMessage } from "../chrome-map-parser.js";
 import { transformSvgContent } from "../svg-transform.js";
 
 /**
@@ -52,9 +53,7 @@ export function createChromeUrlRewriter(resolver, opts = {}) {
         const resolved = resolver.resolveUrl(base);
         if (!resolved) {
           if (resolver.isInternalUrl(base)) {
-            throw new Error(
-              `chrome-resolver: no mapping for ${url} in ${fileId}`
-            );
+            throw new Error(noMappingMessage(url, `in ${fileId}`));
           }
           return null;
         }

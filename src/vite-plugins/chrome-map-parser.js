@@ -17,6 +17,22 @@ import path from "node:path";
  */
 
 /**
+ * Formats a consistent "no mapping" message for an unresolvable chrome://
+ * or resource:// URL. The most common cause is a chrome-map.json that
+ * predates the file being added, so this points at the fix directly.
+ * @param {string} url
+ * @param {string} context - e.g. "imported from foo.css" or "in foo.mjs"
+ * @returns {string}
+ */
+export function noMappingMessage(url, context) {
+  return (
+    `chrome-resolver: no mapping for ${url} ${context}. ` +
+    "If this file was added recently, regenerate chrome-map.json by running " +
+    "`./mach build-backend --backend=ChromeMap` in your Firefox checkout."
+  );
+}
+
+/**
  * @param {string} firefoxRoot
  * @param {string} chromeMapPath  Absolute path to chrome-map.json
  * @returns {ChromeMapResolver}

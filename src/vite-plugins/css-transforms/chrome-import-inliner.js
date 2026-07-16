@@ -11,6 +11,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import postcss from "postcss";
+import { noMappingMessage } from "../chrome-map-parser.js";
 
 /**
  * Inline mode: recursively reads and inlines chrome:// `@import` content.
@@ -46,9 +47,7 @@ export function inlineChromeAtImports(
   for (const { atRule, url } of toProcess) {
     const resolvedPath = resolver.resolveUrl(url);
     if (!resolvedPath) {
-      throw new Error(
-        `chrome-resolver: no mapping for ${url} imported from ${fromPath}`
-      );
+      throw new Error(noMappingMessage(url, `imported from ${fromPath}`));
     }
     if (seen.has(resolvedPath)) {
       continue;
@@ -115,9 +114,7 @@ export function emitAndRewriteChromeAtImports(
   for (const { atRule, url } of toProcess) {
     const resolvedPath = resolver.resolveUrl(url);
     if (!resolvedPath) {
-      throw new Error(
-        `chrome-resolver: no mapping for ${url} imported from ${fromPath}`
-      );
+      throw new Error(noMappingMessage(url, `imported from ${fromPath}`));
     }
     if (seen.has(resolvedPath)) {
       continue;

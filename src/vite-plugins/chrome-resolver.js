@@ -2,7 +2,10 @@
 // Vite plugin: resolves chrome:// and resource:// URLs to filesystem paths using chrome-map.json.
 // Port of src/utils/chrome_map_resolver.rs + src/utils/path_finder.rs.
 
-import { createChromeMapResolver } from "./chrome-map-parser.js";
+import {
+  createChromeMapResolver,
+  noMappingMessage,
+} from "./chrome-map-parser.js";
 
 // These resource:// paths reference privileged XPCOM/Gecko modules that only exist
 // in the Firefox runtime and cannot be resolved or bundled.
@@ -44,8 +47,8 @@ export default function chromeResolver({ firefoxRoot, chromeMapPath }) {
         return resolved;
       }
 
-      const from = importer ? ` (imported from ${importer})` : "";
-      this.error(`chrome-resolver: no mapping for ${id}${from}`);
+      const context = importer ? `imported from ${importer}` : "";
+      this.error(noMappingMessage(id, context));
     },
   };
 }

@@ -5,6 +5,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { noMappingMessage } from "../chrome-map-parser.js";
 import { transformSvgContent } from "../svg-transform.js";
 
 /**
@@ -136,7 +137,7 @@ export function rewriteRemainingChromeUrls(
       // Leave unresolvable URLs as-is; warn so they're visible but don't break the build.
       // Stories files commonly have chrome:// demo values that may be outside toolkit scope.
       console.warn(
-        `[acorn-web] chrome-resolver: no mapping for ${url} in ${path.basename(id)}`
+        `[acorn-web] ${noMappingMessage(url, `in ${path.basename(id)}`)}`
       );
       result += url + suffix;
     }
