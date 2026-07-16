@@ -3,7 +3,7 @@
 // Port of src/utils/chrome_map_resolver.rs.
 //
 // chrome-map.json structure: [prefixMap, aliasMap, sourceMap]
-//   prefixMap:  { "chrome://global/skin/": ["chrome/toolkit/skin/classic/global/"] }
+//   prefixMap:  { "chrome://global/skin/": ["chrome/toolkit/skin/classic/global"] }
 //   aliasMap:   { "chrome://global-one/skin/": "chrome://global/skin/" }
 //   sourceMap:  { "chrome/toolkit/skin/classic/global/icon.svg": ["toolkit/themes/shared/icon.svg"] }
 

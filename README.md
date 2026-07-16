@@ -73,28 +73,14 @@ export FIREFOX_ROOT=/path/to/firefox
 npm run build
 ```
 
-Or run directly:
-
-```bash
-cargo run --release -- /path/to/firefox ./dist ./config.toml
-```
-
 ### View in Storybook
 
 ```bash
-npm install
+npm ci
 npm run storybook
 ```
 
 Storybook runs at http://localhost:6006.
-
-### Run Rust tests
-
-```bash
-cargo test
-```
-
----
 
 ## License
 

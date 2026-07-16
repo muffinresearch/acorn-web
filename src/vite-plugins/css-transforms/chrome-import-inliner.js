@@ -93,7 +93,7 @@ export function emitAndRewriteChromeAtImports(css, fromPath, firefoxRoot, resolv
     const processed = processor.process(rewritten, { from: resolvedPath }).css;
 
     // Emit at assets/{path-relative-to-firefoxRoot}, mirroring the source structure
-    const depRel = path.relative(firefoxRoot, resolvedPath);
+    const depRel = path.relative(firefoxRoot, resolvedPath).replace(/\\/g, '/');
     emitFile({ type: 'asset', fileName: `assets/${depRel}`, source: processed });
 
     // Rewrite @import to a relative path between the two output locations.

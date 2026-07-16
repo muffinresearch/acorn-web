@@ -32,7 +32,7 @@ function loadAllMozFtl(firefoxRoot) {
  * @param {string} componentFolder
  * @returns {string}
  */
-function titleForComponentReadme(componentFolder) {
+export function titleForComponentReadme(componentFolder) {
   const stripped = componentFolder.replace(/^moz-/, '');
   const words = stripped
     .split('-')
@@ -47,7 +47,7 @@ function titleForComponentReadme(componentFolder) {
  * @param {string} filename
  * @returns {string}
  */
-function titleForGlobalDoc(filename) {
+export function titleForGlobalDoc(filename) {
   const name = filename
     .replace(/^README\./, '')
     .replace(/\.stories\.md$/, '');
@@ -65,7 +65,7 @@ function titleForGlobalDoc(filename) {
  * @param {string} content
  * @returns {string}
  */
-function replaceStoryBlocks(content) {
+export function replaceStoryBlocks(content) {
   const lines = content.split('\n');
   const result = [];
   let i = 0;
@@ -125,7 +125,7 @@ function replaceStoryBlocks(content) {
  * @param {string} ftlContent  - All moz*.ftl content to inject into Meta parameters
  * @returns {string}
  */
-function transformStoriesMd(content, title, resolver, ftlContent) {
+export function transformStoriesMd(content, title, resolver, ftlContent) {
   // Step 1: Replace chrome:// URLs using the resolver
   if (resolver) {
     content = content.replace(/chrome:\/\/[^\s"'`)>]+/g, (url) => {
