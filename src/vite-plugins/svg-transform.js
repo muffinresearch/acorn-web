@@ -12,14 +12,60 @@
 // the [moz_prefs] table in config.toml (defaulting unknown prefs to false/disabled).
 
 /**
- * Rewrites Firefox context-fill SVG attributes to cross-browser equivalents.
+ * Rewrites Firefox context-fill/context-stroke SVG attributes to cross-browser equivalents.
  * @param {string} source
  * @returns {string}
  */
 export function applySvgContextFill(source) {
-  return source
-    .replace(/fill="context-fill[^"]*"/g, 'fill="black"')
-    .replace(/\s*fill-opacity="context-fill-opacity"/g, "");
+  return applySvgContextStroke(
+    source
+      .replace(/fill="context-fill[^"]*"/g, 'fill="black"')
+      .replace(/\s*fill-opacity="context-fill-opacity"/g, "")
+  );
+}
+
+/**
+ * context-stroke icons (e.g. moz-checkbox's checkmark) are rendered as plain background
+ * images rather than masked, so — unlike context-fill's "black" placeholder, which is just
+ * a mask shape recolored downstream via CSS background-color — a context-stroke icon's
+ * baked-in color IS its final visible color. Firefox's own CSS uses
+ * `stroke: light-dark(white, black)` for these (white checkmark on an accent-colored
+ * background in light mode, dark in dark mode); a single static color would look wrong in
+ * one of the two schemes. Tags every context-stroke element with a class and injects a
+ * <style> block using `@media (prefers-color-scheme: dark)`, which is evaluated against the
+ * real OS/browser preference even though the SVG is loaded as an external image resource.
+ * @param {string} source
+ * @returns {string}
+ */
+function applySvgContextStroke(source) {
+  if (!source.includes("context-stroke")) {
+    return source;
+  }
+
+  let changed = false;
+  let result = source.replace(/<[a-zA-Z][^>]*>/g, (tag) => {
+    if (!tag.includes('stroke="context-stroke')) {
+      return tag;
+    }
+    changed = true;
+    let updated = tag.replace(/stroke="context-stroke[^"]*"/, 'stroke="white"');
+    updated = /class="[^"]*"/.test(updated)
+      ? updated.replace(/class="([^"]*)"/, 'class="$1 acorn-icon-stroke"')
+      : updated.replace(/^<([a-zA-Z]+)/, '<$1 class="acorn-icon-stroke"');
+    return updated;
+  });
+
+  if (!changed) {
+    return result;
+  }
+
+  result = result.replace(/\s*stroke-opacity="context-stroke-opacity"/g, "");
+
+  return result.replace(
+    /(<svg\b[^>]*>)/,
+    "$1<style>.acorn-icon-stroke{stroke:#fff}" +
+      "@media (prefers-color-scheme:dark){.acorn-icon-stroke{stroke:#000}}</style>"
+  );
 }
 
 /**
@@ -97,7 +143,11 @@ export default function svgTransform({ mozPrefs = {} } = {}) {
       if (!id.match(/\.svg(\?|$)/)) {
         return null;
       }
-      if (!code.includes("context-fill") && !code.includes("-moz-pref")) {
+      if (
+        !code.includes("context-fill") &&
+        !code.includes("context-stroke") &&
+        !code.includes("-moz-pref")
+      ) {
         return null;
       }
       return { code: transformSvgContent(code, mozPrefs), map: null };
