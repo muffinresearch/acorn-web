@@ -29,12 +29,28 @@ FIREFOX_ROOT=~/code/firefox npm run build
 FIREFOX_ROOT=~/code/firefox CHROME_MAP_PATH=obj-x86_64-apple-darwin/chrome-map.json npm run build
 ```
 
+If `chrome-map.json` doesn't exist yet in the objdir, generate it from the Firefox checkout:
+
+```bash
+./mach build-backend --backend=ChromeMap
+```
+
 ### Storybook (component viewer)
 
 ```bash
 npm install                    # Install JS dependencies
 npm run storybook              # Dev server on port 6006
 npm run build-storybook        # Build static Storybook
+```
+
+### Quality checks
+
+```bash
+npm test                       # Run the Vitest suite
+npm run typecheck              # tsc --noEmit, type-checks JSDoc across src/vite-plugins/
+npm run lint                   # ESLint
+npm run format                 # Prettier — write formatting fixes
+npm run format:check           # Prettier — check only, no writes
 ```
 
 ## Architecture

@@ -64,15 +64,21 @@ No special configuration required — acorn-web ships ES modules. Assets (icons,
 
 ### Prerequisites
 
-- [Rust](https://rustup.rs/) (for the transformation tool)
-- Node.js >= 18 (for Storybook)
-- A local Firefox source checkout
+- Node.js >= 18
+- A local Firefox source checkout with a built objdir (for the build step)
 
 ### Build components from Firefox source
 
 ```bash
 export FIREFOX_ROOT=/path/to/firefox
 npm run build
+```
+
+If `chrome-map.json` doesn't exist yet under an `obj-*/` directory in your
+Firefox checkout, generate it first:
+
+```bash
+./mach build-backend --backend=ChromeMap
 ```
 
 ### View in Storybook
@@ -83,6 +89,16 @@ npm run storybook
 ```
 
 Storybook runs at http://localhost:6006.
+
+### Quality checks
+
+```bash
+npm test              # Run the Vitest suite
+npm run typecheck      # tsc --noEmit, type-checks JSDoc across src/vite-plugins/
+npm run lint           # ESLint
+npm run format         # Prettier — write formatting fixes
+npm run format:check   # Prettier — check only, no writes
+```
 
 ## License
 
