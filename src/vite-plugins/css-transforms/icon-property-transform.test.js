@@ -101,6 +101,37 @@ describe("transformIconProperties", () => {
     expect(result).not.toContain("background-image");
   });
 
+  it("converts fill to background-color when the background-image lives in a sibling rule with the same selector", () => {
+    // Firefox commonly splits a repeated selector into separate rule blocks —
+    // layout properties, icon properties, and state variants each get their own
+    // block. The background-image and the -moz-context-properties/fill pair
+    // never share a single Rule node here, unlike the other tests above.
+    const input = `.chevron-icon {
+  background-image: url("chrome://global/skin/icons/arrow-down.svg");
+
+  details[open] & {
+    background-image: url("chrome://global/skin/icons/arrow-up.svg");
+  }
+}
+
+.chevron-icon {
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.chevron-icon,
+#heading-icon {
+  -moz-context-properties: fill;
+  fill: currentColor;
+  width: 16px;
+}`;
+    const result = transformIconProperties(input);
+    expect(result).not.toContain("-moz-context-properties");
+    expect(result).not.toContain("fill:");
+    expect(result).toContain("background-color: currentColor");
+    expect(result).not.toMatch(/(?<!background-)color: currentColor/);
+  });
+
   it("removes fill and stroke declarations alongside -moz-context-properties", () => {
     const input = `img {
   -moz-context-properties: fill, fill-opacity, stroke;
