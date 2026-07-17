@@ -21,6 +21,12 @@ const config = {
     // Handle CSS imports
     config.css = config.css || {};
     config.css.modules = false;
+
+    // Disable Vite's default small-asset base64-inlining (assetsInlineLimit: 4096) so
+    // build-storybook emits the same real asset URLs as the npm run storybook dev server,
+    // instead of inlining icon SVGs as data: URIs only in the static build.
+    config.build = config.build || {};
+    config.build.assetsInlineLimit = 0;
     
     config.resolve.alias = {
         ...config.resolve.alias,
