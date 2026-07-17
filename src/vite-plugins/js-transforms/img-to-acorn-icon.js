@@ -92,10 +92,16 @@ export function transformImgToAcornIcon(code) {
 /**
  * acorn-icon renders its `src` as a solid-`currentColor` CSS mask shape — a faithful
  * stand-in for Firefox's `-moz-context-properties` on small monochrome icons, but wrong
- * for full-color decorative images. Firefox source consistently names icon-purpose props
- * `iconSrc` (moz-button, moz-badge, moz-page-header, etc.) and decorative-photo props
- * `imageSrc` (moz-promo, moz-visual-picker) — use that convention to tell them apart when
- * `src` is bound to an expression rather than a literal chrome:// icon path.
+ * for full-color decorative images.
+ *
+ * When `src` is bound to an expression, Firefox source consistently names icon-purpose
+ * props `iconSrc` (moz-button, moz-badge, moz-page-header, etc.) and decorative-photo props
+ * `imageSrc` (moz-promo, moz-visual-picker) — use that naming convention.
+ *
+ * When `src` is a literal chrome:// path, Firefox stores recolorable icons under an
+ * `/icons/` directory (e.g. chrome://global/skin/icons/*.svg) and decorative art elsewhere
+ * (e.g. chrome://global/skin/illustrations/security-error.svg,
+ * chrome://browser/content/profiles/assets/system-theme-background.svg) — use that instead.
  * @param {string} attrs
  * @param {Array} expressions
  * @returns {boolean}
@@ -105,7 +111,8 @@ function isDecorativeImage(attrs, expressions) {
     new RegExp(`src=["']?${SENTINEL_PREFIX}(\\d+)${SENTINEL_SUFFIX}`)
   );
   if (!match) {
-    return false; // literal src (e.g. a hardcoded chrome:// icon path) — always an icon.
+    const literal = attrs.match(/src=["']([^"']+)["']/);
+    return !!literal && !/\/icons\//.test(literal[1]);
   }
   const expr = expressions[Number(match[1])];
   const source = recast.print(expr).code;

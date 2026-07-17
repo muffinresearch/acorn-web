@@ -1,9 +1,9 @@
 // @ts-check
-// img-to-acorn-icon.js had no prior test coverage. This covers the regression found
-// on moz-promo's docs page: its decorative `imageSrc` <img> was being unconditionally
+// img-to-acorn-icon.js had no prior test coverage. This covers two regressions found in
+// docs/story pages: moz-promo's decorative `imageSrc` <img>, and moz-visual-picker's
+// stories.mjs literal-src decorative illustration — both were being unconditionally
 // rewritten to <acorn-icon>, which renders `src` as a solid-currentColor CSS mask —
-// appropriate for small monochrome icons, but it made the full-color illustration
-// invisible.
+// appropriate for small monochrome icons, but it made the full-color art invisible.
 
 import { describe, expect, it } from "vitest";
 import { transformImgToAcornIcon } from "./img-to-acorn-icon.js";
@@ -34,6 +34,22 @@ class MozBoxButton extends MozLitElement {
     const result = transformImgToAcornIcon(code);
     expect(result).toContain("<acorn-icon");
     expect(result).not.toContain("<img");
+  });
+
+  it("leaves an <img> with a literal chrome:// decorative-art src untouched", () => {
+    // moz-visual-picker's stories.mjs demo card and moz-box-item's stories.mjs demo
+    // message both use a literal src pointing to a full-color illustration outside the
+    // /icons/ directory — not a monochrome context-fill icon.
+    const code = `
+class MozVisualPickerStories {
+  render() {
+    return html\`<img src="chrome://browser/content/profiles/assets/system-theme-background.svg" />\`;
+  }
+}
+`;
+    const result = transformImgToAcornIcon(code);
+    expect(result).toContain("<img");
+    expect(result).not.toContain("<acorn-icon");
   });
 
   it("leaves an <img> bound to an imageSrc-like property untouched", () => {
