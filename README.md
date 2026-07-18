@@ -1,3 +1,27 @@
+
+# Demo vite pipeline notes
+
+This branch contains a Claude-generated port of the [original rust pipeline created by Juliana Gaibler](https://github.com/FirefoxUX/acorn-web/)
+
+The intent of this branch is a proof of concept to show that vite can be used to build a transformation pipeline.
+
+This code should not be considered production ready, and it's likely that a future version built for production would be based on a detailed specification that covers consumer use-cases and technical considerations in more detail.
+
+This code can be used to explore that as a frame of reference and as a starting point for a more detailed specification.
+
+## Open questions:
+
+* Should this pipeline live in-tree for building an acorn-web package as well as our internal storybook?
+* Are the transformation choices here correct for the output needed?
+* Do we need to provide different options for output? (e.g. when to emit a file versus inlining).
+* Would the resulting package assume consumers would use fluent?
+* For web consumption what are the trade-offs around performance? How much of that can that be deferred to consumer tools?
+* How can we test the output that is produced so that we would know if the output is broken by changes to components?
+
+
+---
+
+
 # acorn-web
 
 Firefox `moz-*` web components, extracted and transformed for use outside Firefox.
